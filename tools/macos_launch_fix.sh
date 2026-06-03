@@ -4,7 +4,7 @@
 set -e
 
 APP_NAME="whdgkr"
-APP_PATH="/Users/moneystar/whdgkr-front/build/macos/Build/Products/Debug/whdgkr.app"
+APP_PATH="/Users/moneystar/whdgkr-app/build/macos/Build/Products/Debug/whdgkr.app"
 BUNDLE_ID="com.whdgkr.whdgkr"
 
 echo "=== macOS Launch Diagnostic Tool ==="

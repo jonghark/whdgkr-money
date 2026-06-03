@@ -1,4 +1,4 @@
-# whdgkr-front
+# whdgkr-app
 
 TripSplite 앱의 Flutter 프론트엔드
 
@@ -66,7 +66,7 @@ macOS에서 `flutter run -d macos` 실행 시 "Failed to foreground app; open re
 
 ## 프로젝트 구조
 ```
-whdgkr-front/
+whdgkr-app/
 ├── lib/
 │   ├── core/           # 테마, 상수
 │   ├── data/           # 모델, 레포지토리
