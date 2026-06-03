@@ -7,6 +7,12 @@ TripSplite 앱의 Flutter 프론트엔드
 이 저장소는 Claude로 진행하던 TripSplite 프론트엔드 작업을 Codex가 이어받기 위한 기준 문서다.
 기존 작업 프로세스와 Changelog는 유지하며, 새 작업 전에는 이 문서와 현재 Git 상태를 먼저 확인한다.
 
+### 저장소 분리 상태
+- 기존 `whdgkr-front`는 Flutter 앱 저장소인 `whdgkr-app`으로 변경됐다.
+- 웹 버전은 별도 저장소 `whdgkr-web`에서 관리한다.
+- API는 별도 저장소 `whdgkr-api`에서 관리한다.
+- 예전 도구 세션이나 IDE가 `/Users/moneystar/whdgkr-front`를 참조할 수 있으므로, 로컬에서는 `/Users/moneystar/whdgkr-front -> /Users/moneystar/whdgkr-app` 호환 symlink를 유지한다.
+
 ### 현재 개발 방향
 - 기존 회원가입/로그인 중심 앱에서 Room 기반 공유 정산 앱으로 전환 중
 - 앱 시작 화면은 여행 목록이 아니라 `RoomHomeScreen`
