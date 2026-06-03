@@ -71,6 +71,10 @@ final _routerProvider = Provider<GoRouter>((ref) {
               path: '/debug',
               builder: (context, state) => const DebugScreen(),
             ),
+          GoRoute(
+            path: '/admin',
+            builder: (context, state) => const AdminScreen(),
+          ),
         ],
       ),
       GoRoute(
@@ -112,10 +116,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
           final expenseId = int.parse(state.pathParameters['expenseId']!);
           return EditExpenseScreen(tripId: tripId, expenseId: expenseId);
         },
-      ),
-      GoRoute(
-        path: '/admin',
-        builder: (context, state) => const AdminScreen(),
       ),
       GoRoute(
         path: '/friends/add',
@@ -181,7 +181,7 @@ class MainShell extends ConsumerWidget {
     int currentIndex;
     if (location == '/friends') {
       currentIndex = 1;
-    } else if (location == '/debug') {
+    } else if (location == '/admin') {
       currentIndex = 2;
     } else {
       currentIndex = 0;
@@ -196,8 +196,8 @@ class MainShell extends ConsumerWidget {
             context.go('/');
           } else if (index == 1) {
             context.go('/friends');
-          } else if (index == 2 && kDebugMode) {
-            context.go('/debug');
+          } else if (index == 2) {
+            context.go('/admin');
           }
         },
         destinations: [
@@ -211,13 +211,11 @@ class MainShell extends ConsumerWidget {
             selectedIcon: Icon(Icons.people),
             label: '친구',
           ),
-          if (kDebugMode)
-            NavigationDestination(
-              icon: Icon(Icons.developer_mode_outlined,
-                  color: Colors.red.shade300),
-              selectedIcon: Icon(Icons.developer_mode, color: Colors.red),
-              label: '개발',
-            ),
+          const NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: '관리',
+          ),
         ],
       ),
     );

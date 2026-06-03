@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:whdgkr/core/theme/app_theme.dart';
 import 'package:whdgkr/data/models/room.dart';
@@ -41,7 +42,8 @@ class AdminScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminScreenState extends ConsumerState<AdminScreen> {
-  final _masterCodeController = TextEditingController();
+  final _masterCodeController =
+      TextEditingController(text: 'TRIPSPLITE_ADMIN_2026');
   List<AdminRoom>? _rooms;
   bool _isLoading = false;
   String? _error;
@@ -156,75 +158,82 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                       final room = _rooms![index];
                       return Card(
                         margin: const EdgeInsets.only(bottom: 6),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          room.title,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: room.statusColor
-                                                .withOpacity(0.15),
-                                            borderRadius:
-                                                BorderRadius.circular(4),
-                                          ),
-                                          child: Text(
-                                            room.statusLabel,
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                color: room.statusColor,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => context.push('/room/${room.roomCode}'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            room.title,
+                                            style: const TextStyle(
                                                 fontWeight: FontWeight.bold),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '코드: ${room.roomCode}  |  동행자: ${room.participantCount}명',
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[600]),
-                                    ),
-                                    if (room.createdAt != null)
-                                      Text(
-                                        '생성: ${_dateFormat.format(room.createdAt!.toLocal())}',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.grey[500]),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: room.statusColor
+                                                  .withOpacity(0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              room.statusLabel,
+                                              style: TextStyle(
+                                                  fontSize: 10,
+                                                  color: room.statusColor,
+                                                  fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                        ],
                                       ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '코드: ${room.roomCode}  |  동행자: ${room.participantCount}명',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey[600]),
+                                      ),
+                                      if (room.createdAt != null)
+                                        Text(
+                                          '생성: ${_dateFormat.format(room.createdAt!.toLocal())}',
+                                          style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey[500]),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '#${room.roomId}',
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey[400]),
+                                    ),
+                                    Text(
+                                      '${room.expiryDays}일',
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey[500]),
+                                    ),
                                   ],
                                 ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '#${room.roomId}',
-                                    style: TextStyle(
-                                        fontSize: 11, color: Colors.grey[400]),
-                                  ),
-                                  Text(
-                                    '${room.expiryDays}일',
-                                    style: TextStyle(
-                                        fontSize: 11, color: Colors.grey[500]),
-                                  ),
-                                ],
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       );

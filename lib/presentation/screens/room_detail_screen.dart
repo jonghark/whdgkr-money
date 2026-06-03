@@ -219,13 +219,16 @@ class RoomDetailScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
 
-                // Share Button
+                // Copy Room Code Button
                 ElevatedButton.icon(
                   onPressed: () {
-                    _showShareDialog(context, room.roomCode);
+                    Clipboard.setData(ClipboardData(text: room.roomCode));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('방 코드가 복사되었습니다')),
+                    );
                   },
-                  icon: const Icon(Icons.share),
-                  label: const Text('방 공유하기'),
+                  icon: const Icon(Icons.copy),
+                  label: const Text('방 코드 복사'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     backgroundColor: AppTheme.primaryGreen,
@@ -274,55 +277,4 @@ class RoomDetailScreen extends ConsumerWidget {
     );
   }
 
-  void _showShareDialog(BuildContext context, String roomCode) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('방 공유하기'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('친구들에게 아래 방 코드를 공유하세요:'),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey[100],
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  SelectableText(
-                    roomCode,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryGreen,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.copy),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: roomCode));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('방 코드가 복사되었습니다')),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('닫기'),
-          ),
-        ],
-      ),
-    );
-  }
 }
