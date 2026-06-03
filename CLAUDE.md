@@ -2,6 +2,31 @@
 
 TripSplite 앱의 Spring Boot API 서버
 
+## Codex 인수인계 메모
+
+이 저장소는 Claude로 진행하던 TripSplite 백엔드 작업을 Codex가 이어받기 위한 기준 문서다.
+기존 작업 프로세스와 Changelog는 유지하며, 새 작업 전에는 이 문서와 현재 Git 상태를 먼저 확인한다.
+
+### 현재 개발 방향
+- 기존 Member 기반 회원가입/로그인 시스템에서 Room 기반 공유 정산 시스템으로 전환 중
+- Room 생성 시 Trip을 함께 생성하고, 이후 기존 Trip/Expense/Settlement API를 Room 컨텍스트에서 사용
+- 참가자/동행자는 Room과 Trip에 연결되며, 개인 PIN으로 지출 수정/삭제 권한을 확인
+- Friend는 Member 의존성을 제거하고 전역 친구 목록 성격으로 사용하는 방향
+- 기존 Auth/Member 관련 코드가 일부 남아 있으므로 새 기능은 Room 흐름을 우선 기준으로 판단
+
+### 현재 DB/마이그레이션 상태
+- 개발 편의상 `spring.jpa.hibernate.ddl-auto=update` 사용
+- `spring.flyway.enabled=false` 상태
+- Flyway 마이그레이션 파일은 남아 있지만 현재 실행 기준은 Hibernate update 모드
+- 운영/배포 전에는 DB 스키마 관리 방식을 다시 정리해야 한다.
+
+### 작업 전 주의사항
+- Room 전환 작업은 로컬 미커밋 변경분에 포함되어 있을 수 있다.
+- `git reset`, `git checkout --`, 강제 되돌리기 금지.
+- 변경 전 `git status`로 현재 변경분을 확인하고, 기존 미커밋 변경은 보존한다.
+- `application.yml`에는 개발용 DB/JWT/admin 설정이 있으므로 응답, 로그, 커밋 메시지에 민감정보를 노출하지 않는다.
+- 문서는 별도 README/CHANGELOG를 만들지 않고 이 `CLAUDE.md`에 누적한다.
+
 ## 기술 스택
 - Spring Boot 3.2
 - Java 17
@@ -51,6 +76,16 @@ whdgkr-api/
 - 동행자 카운트는 deleteYn='N' 기준
 
 ## API 엔드포인트
+
+### Room API
+| Method | Path | 설명 |
+|--------|------|------|
+| POST | /api/rooms | 방 생성 및 연결 Trip 생성 |
+| POST | /api/rooms/auth | 방 입장 인증 및 Room JWT 발급 |
+| GET | /api/rooms/{roomCode} | 방 정보 조회 |
+| PATCH | /api/rooms/{roomCode}/extend | 방 만료일 연장 |
+| POST | /api/rooms/{roomCode}/close | 방 조기 종료 |
+| GET | /api/admin/rooms | 마스터 코드 기반 전체 방 목록 조회 |
 
 ### 인증 API
 | Method | Path | 설명 |

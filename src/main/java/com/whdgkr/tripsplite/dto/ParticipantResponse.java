@@ -7,10 +7,7 @@ import lombok.Data;
 @Builder
 public class ParticipantResponse {
     private Long id;
-    private Long userId;
     private String name;
-    private String phone;
-    private String email;
     private Boolean isOwner;
     private String deleteYn;
     private String createdAt;

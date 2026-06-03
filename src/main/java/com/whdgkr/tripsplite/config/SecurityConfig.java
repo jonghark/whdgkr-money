@@ -49,6 +49,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/dev/**").permitAll()
+                        .requestMatchers("/api/rooms", "/api/rooms/auth").permitAll()  // 방 생성/입장
+                        .requestMatchers("/api/friends/**").permitAll()  // 친구 관리 (Room 시스템에서는 인증 불필요)
+                        .requestMatchers("/api/admin/**").permitAll()  // 관리자 (마스터 코드로 자체 인증)
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )

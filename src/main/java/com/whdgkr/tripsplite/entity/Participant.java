@@ -21,25 +21,18 @@ public class Participant {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "trip_id", nullable = false)
-    private Trip trip;
+    @JoinColumn(name = "trip_id")
+    private Trip trip;  // Legacy, 마이그레이션 후 제거 예정
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "room_id")
+    private Room room;
 
     @Column(nullable = false, length = 50)
     private String name;
 
-    @Column(length = 20)
-    private String phone;
-
-    @Column(length = 100)
-    private String email;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "friend_id")
-    private Friend friend;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private Member user;
+    @Column(name = "personal_pin_hash", length = 255)
+    private String personalPinHash;
 
     @Column(name = "is_owner", nullable = false)
     @Builder.Default

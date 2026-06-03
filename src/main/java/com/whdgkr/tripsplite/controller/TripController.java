@@ -1,10 +1,12 @@
 package com.whdgkr.tripsplite.controller;
 
 import com.whdgkr.tripsplite.dto.*;
+import com.whdgkr.tripsplite.security.JwtProvider;
 import com.whdgkr.tripsplite.service.ExpenseService;
 import com.whdgkr.tripsplite.service.SettlementService;
 import com.whdgkr.tripsplite.service.StatisticsService;
 import com.whdgkr.tripsplite.service.TripService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +23,7 @@ public class TripController {
     private final ExpenseService expenseService;
     private final SettlementService settlementService;
     private final StatisticsService statisticsService;
+    private final JwtProvider jwtProvider;
 
     @GetMapping
     public List<TripResponse> getAllTrips() {
@@ -87,8 +90,12 @@ public class TripController {
     // Expense endpoints
     @PostMapping("/{tripId}/expenses")
     @ResponseStatus(HttpStatus.CREATED)
-    public ExpenseResponse createExpense(@PathVariable Long tripId, @RequestBody ExpenseRequest request) {
-        return expenseService.createExpense(tripId, request);
+    public ExpenseResponse createExpense(
+            @PathVariable Long tripId,
+            @RequestBody ExpenseRequest request,
+            HttpServletRequest httpRequest) {
+        Long participantId = extractParticipantId(httpRequest);
+        return expenseService.createExpense(tripId, request, participantId);
     }
 
     @PutMapping("/expenses/{expenseId}")
@@ -98,8 +105,24 @@ public class TripController {
 
     @DeleteMapping("/expenses/{expenseId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteExpense(@PathVariable Long expenseId) {
-        expenseService.deleteExpense(expenseId);
+    public void deleteExpense(
+            @PathVariable Long expenseId,
+            @RequestBody(required = false) java.util.Map<String, String> body) {
+        String personalPin = body != null ? body.get("personalPin") : null;
+        expenseService.deleteExpense(expenseId, personalPin);
+    }
+
+    private Long extractParticipantId(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        if (header != null && header.startsWith("Bearer ")) {
+            String token = header.substring(7);
+            try {
+                return jwtProvider.getParticipantIdFromToken(token);
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     @PatchMapping("/expenses/{expenseId}/settled")

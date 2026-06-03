@@ -11,14 +11,14 @@ import java.util.Optional;
 public interface FriendRepository extends JpaRepository<Friend, Long> {
     List<Friend> findAllByOrderByNameAsc();
     List<Friend> findByIdIn(List<Long> ids);
-    List<Friend> findByOwnerMemberIdAndDeleteYnOrderByNameAsc(Long ownerMemberId, String deleteYn);
 
     Optional<Friend> findByPhone(String phone);
     Optional<Friend> findByEmail(String email);
-    Optional<Friend> findByOwnerMemberIdAndPhoneAndDeleteYn(Long ownerMemberId, String phone, String deleteYn);
-    Optional<Friend> findByOwnerMemberIdAndEmailAndDeleteYn(Long ownerMemberId, String email, String deleteYn);
-    Optional<Friend> findByOwnerMemberIdAndFriendIdAndDeleteYn(Long ownerMemberId, String friendId, String deleteYn);
 
-    // friendId 목록 조회 (여행 매칭용)
-    List<Friend> findByOwnerMemberIdAndDeleteYn(Long ownerMemberId, String deleteYn);
+    // Member 기반 메서드들은 Room 시스템에서 사용 안 함 (주석 처리)
+    // List<Friend> findByOwnerMemberIdAndDeleteYnOrderByNameAsc(Long ownerMemberId, String deleteYn);
+    // Optional<Friend> findByOwnerMemberIdAndPhoneAndDeleteYn(Long ownerMemberId, String phone, String deleteYn);
+    // Optional<Friend> findByOwnerMemberIdAndEmailAndDeleteYn(Long ownerMemberId, String email, String deleteYn);
+    // Optional<Friend> findByOwnerMemberIdAndFriendIdAndDeleteYn(Long ownerMemberId, String friendId, String deleteYn);
+    // List<Friend> findByOwnerMemberIdAndDeleteYn(Long ownerMemberId, String deleteYn);
 }

@@ -6,6 +6,7 @@ import com.whdgkr.tripsplite.entity.*;
 import com.whdgkr.tripsplite.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCrypt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,14 +36,20 @@ public class ExpenseService {
     }
 
     @Transactional
-    public ExpenseResponse createExpense(Long tripId, ExpenseRequest request) {
+    public ExpenseResponse createExpense(Long tripId, ExpenseRequest request, Long creatorParticipantId) {
         validateExpenseRequest(request);
 
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found: " + tripId));
 
+        Participant creatorParticipant = null;
+        if (creatorParticipantId != null) {
+            creatorParticipant = participantRepository.findById(creatorParticipantId).orElse(null);
+        }
+
         Expense expense = Expense.builder()
                 .trip(trip)
+                .creatorParticipant(creatorParticipant)
                 .title(request.getTitle())
                 .occurredAt(LocalDateTime.parse(request.getOccurredAt(), dateTimeFormatter))
                 .totalAmount(request.getTotalAmount())
@@ -89,6 +96,9 @@ public class ExpenseService {
         Expense expense = expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found: " + expenseId));
 
+        // PIN 검증 (creatorParticipant가 있는 경우)
+        verifyOwnership(expense, request.getPersonalPin());
+
         expense.setTitle(request.getTitle());
         expense.setOccurredAt(LocalDateTime.parse(request.getOccurredAt(), dateTimeFormatter));
         expense.setTotalAmount(request.getTotalAmount());
@@ -130,14 +140,30 @@ public class ExpenseService {
     }
 
     @Transactional
-    public void deleteExpense(Long expenseId) {
+    public void deleteExpense(Long expenseId, String personalPin) {
         Expense expense = expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found: " + expenseId));
+
+        // PIN 검증 (creatorParticipant가 있는 경우)
+        verifyOwnership(expense, personalPin);
 
         expense.setDeleteYn("Y");
         expense.getPayments().forEach(p -> p.setDeleteYn("Y"));
         expense.getShares().forEach(s -> s.setDeleteYn("Y"));
         expenseRepository.save(expense);
+    }
+
+    private void verifyOwnership(Expense expense, String personalPin) {
+        if (expense.getCreatorParticipant() == null) {
+            return; // 생성자 정보 없으면 제한 없음 (레거시 데이터)
+        }
+        String storedHash = expense.getCreatorParticipant().getPersonalPinHash();
+        if (storedHash == null) {
+            return; // PIN 없으면 제한 없음
+        }
+        if (personalPin == null || !BCrypt.checkpw(personalPin, storedHash)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "개인 PIN이 일치하지 않습니다");
+        }
     }
 
     private void validateExpenseRequest(ExpenseRequest request) {

@@ -13,6 +13,7 @@ public class ExpenseRequest {
     private String category = "OTHER"; // 기본값: OTHER
     private List<PaymentItem> payments;
     private List<ShareItem> shares;
+    private String personalPin; // 수정/삭제 시 소유자 검증용
     
     @Data
     public static class PaymentItem {

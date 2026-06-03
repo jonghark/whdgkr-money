@@ -7,7 +7,10 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Date;
+import java.util.Map;
 
 @Component
 public class JwtProvider {
@@ -50,6 +53,50 @@ public class JwtProvider {
                 .expiration(expiry)
                 .signWith(secretKey)
                 .compact();
+    }
+
+    public String createRoomToken(Long roomId, String roomCode, LocalDateTime expiresAt, Map<String, Object> additionalClaims) {
+        Date now = new Date();
+        Date expiry = Date.from(expiresAt.atZone(ZoneId.systemDefault()).toInstant());
+
+        JwtBuilder builder = Jwts.builder()
+                .subject(String.valueOf(roomId))
+                .claim("roomId", roomId)
+                .claim("roomCode", roomCode)
+                .claim("type", "room")
+                .issuedAt(now)
+                .expiration(expiry)
+                .signWith(secretKey);
+
+        // 추가 claims (nickname 등)
+        if (additionalClaims != null) {
+            additionalClaims.forEach(builder::claim);
+        }
+
+        return builder.compact();
+    }
+
+    public Claims getClaimsFromToken(String token) {
+        return Jwts.parser()
+                .verifyWith(secretKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+
+    public Long getRoomIdFromToken(String token) {
+        Claims claims = getClaimsFromToken(token);
+        return claims.get("roomId", Long.class);
+    }
+
+    public String getRoomCodeFromToken(String token) {
+        Claims claims = getClaimsFromToken(token);
+        return claims.get("roomCode", String.class);
+    }
+
+    public Long getParticipantIdFromToken(String token) {
+        Claims claims = getClaimsFromToken(token);
+        return claims.get("participantId", Long.class);
     }
 
     public boolean validateToken(String token) {

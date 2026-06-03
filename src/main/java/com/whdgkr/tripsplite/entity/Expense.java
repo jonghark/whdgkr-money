@@ -23,8 +23,16 @@ public class Expense {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "trip_id", nullable = false)
-    private Trip trip;
+    @JoinColumn(name = "trip_id")
+    private Trip trip;  // Legacy, 마이그레이션 후 제거 예정
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "room_id")
+    private Room room;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "creator_participant_id")
+    private Participant creatorParticipant;
 
     @Column(nullable = false, length = 120)
     private String title;

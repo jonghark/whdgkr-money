@@ -48,37 +48,8 @@ public class TripService {
 
     @Transactional(readOnly = true)
     public List<TripResponse> getMatchedTrips(Long memberId) {
-        // 1. 내 친구 목록의 friendId 조회
-        List<Friend> myFriends = friendRepository.findByOwnerMemberIdAndDeleteYn(memberId, "N");
-        if (myFriends.isEmpty()) {
-            return new ArrayList<>();
-        }
-
-        // 2. 친구들의 email과 friendId 수집
-        List<String> friendEmails = myFriends.stream()
-                .map(Friend::getEmail)
-                .filter(email -> email != null && !email.isEmpty())
-                .collect(Collectors.toList());
-
-        List<String> friendIds = myFriends.stream()
-                .map(Friend::getFriendId)
-                .filter(id -> id != null && !id.isEmpty())
-                .collect(Collectors.toList());
-
-        // 3. 모든 활성 여행 조회
-        List<Trip> allTrips = tripRepository.findByDeleteYn("N");
-
-        // 4. 각 여행의 참여자 중에서 친구 email 또는 friendId와 매칭되는 경우 필터링
-        return allTrips.stream()
-                .filter(trip -> {
-                    List<Participant> participants = participantRepository.findByTripIdAndDeleteYn(trip.getId(), "N");
-                    return participants.stream()
-                            .anyMatch(p ->
-                                (p.getEmail() != null && friendEmails.contains(p.getEmail()))
-                            );
-                })
-                .map(this::toSimpleResponse)
-                .collect(Collectors.toList());
+        // Room 시스템에서는 사용 안 함 - Member 기반 여행 매칭 기능
+        return new ArrayList<>();
     }
 
     @Transactional
@@ -99,10 +70,7 @@ public class TripService {
         // Auto-add logged-in user as owner
         Participant owner = Participant.builder()
                 .trip(saved)
-                .user(loginMember)
                 .name(loginMember.getName())
-                .phone(null)
-                .email(loginMember.getEmail())
                 .isOwner(true)
                 .build();
         participants.add(participantRepository.save(owner));
@@ -114,7 +82,6 @@ public class TripService {
                 Participant participant = Participant.builder()
                         .trip(saved)
                         .name(friend.getName())
-                        .phone(friend.getPhone())
                         .build();
                 participants.add(participantRepository.save(participant));
             }
@@ -123,17 +90,9 @@ public class TripService {
         // Create participants from detailed participant info (non-owner participants only)
         if (request.getParticipants() != null && !request.getParticipants().isEmpty()) {
             for (TripRequest.ParticipantInfo info : request.getParticipants()) {
-                Friend friend = null;
-                if (info.getFriendId() != null) {
-                    friend = friendRepository.findById(info.getFriendId()).orElse(null);
-                }
-
                 Participant participant = Participant.builder()
                         .trip(saved)
-                        .friend(friend)
                         .name(info.getName())
-                        .phone(info.getPhone())
-                        .email(info.getEmail())
                         .isOwner(false)
                         .build();
                 participants.add(participantRepository.save(participant));
@@ -194,24 +153,13 @@ public class TripService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Trip not found: " + tripId));
 
-        Member user = null;
-        if (request.getUserId() != null) {
-            user = memberRepository.findById(request.getUserId()).orElse(null);
-        }
-
         Participant participant = Participant.builder()
                 .trip(trip)
-                .user(user)
                 .name(request.getName())
-                .phone(request.getPhone())
-                .email(request.getEmail())
                 .isOwner(false)
                 .build();
 
         Participant saved = participantRepository.save(participant);
-
-        // 동행자 추가 시 친구 목록에도 자동 등록 (phone 또는 email 있는 경우만)
-        autoRegisterAsFriend(memberId, request.getName(), request.getPhone(), request.getEmail());
 
         return toParticipantResponse(saved);
     }
@@ -231,31 +179,25 @@ public class TripService {
         String normalizedPhone = phone != null ? phone.replaceAll("[^0-9]", "") : null;
         String normalizedEmail = email != null ? email.trim().toLowerCase() : null;
 
-        // 중복 체크: phone으로 검색 (같은 owner의 친구 중에서)
+        // 중복 체크: phone으로 검색 (전체 친구 중에서)
         if (normalizedPhone != null && !normalizedPhone.isEmpty()) {
-            if (friendRepository.findByOwnerMemberIdAndPhoneAndDeleteYn(memberId, normalizedPhone, "N").isPresent()) {
+            if (friendRepository.findByPhone(normalizedPhone).isPresent()) {
                 return; // 이미 존재하면 등록하지 않음
             }
         }
 
-        // 중복 체크: email로 검색 (같은 owner의 친구 중에서)
+        // 중복 체크: email로 검색 (전체 친구 중에서)
         if (normalizedEmail != null && !normalizedEmail.isEmpty()) {
-            if (friendRepository.findByOwnerMemberIdAndEmailAndDeleteYn(memberId, normalizedEmail, "N").isPresent()) {
+            if (friendRepository.findByEmail(normalizedEmail).isPresent()) {
                 return; // 이미 존재하면 등록하지 않음
             }
         }
-
-        // Owner member 조회
-        Member ownerMember = memberRepository.findById(memberId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found: " + memberId));
 
         // 새 친구 등록 (friendId는 null - 자동 등록된 친구는 loginId가 없음)
         Friend newFriend = Friend.builder()
-                .ownerMember(ownerMember)
                 .name(name)
                 .phone(normalizedPhone != null && !normalizedPhone.isEmpty() ? normalizedPhone : null)
                 .email(normalizedEmail != null && !normalizedEmail.isEmpty() ? normalizedEmail : null)
-                .friendId(null) // 자동 등록 시에는 null
                 .build();
 
         friendRepository.save(newFriend);
@@ -281,10 +223,7 @@ public class TripService {
     private ParticipantResponse toParticipantResponse(Participant p) {
         return ParticipantResponse.builder()
                 .id(p.getId())
-                .userId(p.getUser() != null ? p.getUser().getId() : null)
                 .name(p.getName())
-                .phone(p.getPhone())
-                .email(p.getEmail())
                 .isOwner(p.getIsOwner())
                 .deleteYn(p.getDeleteYn())
                 .createdAt(p.getCreatedAt().format(dateTimeFormatter))

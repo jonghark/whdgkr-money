@@ -19,32 +19,14 @@ public class Friend {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "owner_member_id")
-    private Member ownerMember;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "friend_member_id")
-    private Member friendMember;
-
     @Column(nullable = false, length = 50)
     private String name;
 
     @Column(length = 100)
     private String email;
 
-    @Column(length = 20, unique = true)
+    @Column(length = 20)
     private String phone;
-
-    @Column(name = "friend_id", length = 50)
-    private String friendId;
-
-    @Column(name = "matched_yn", nullable = false, columnDefinition = "CHAR(1) DEFAULT 'N'")
-    @Builder.Default
-    private String matchedYn = "N";
-
-    @Column(name = "matched_at")
-    private LocalDateTime matchedAt;
 
     @Column(name = "delete_yn", nullable = false, columnDefinition = "CHAR(1) DEFAULT 'N'")
     @Builder.Default
@@ -67,17 +49,7 @@ public class Friend {
         updatedAt = LocalDateTime.now();
     }
 
-    public boolean isMatched() {
-        return "Y".equals(matchedYn);
-    }
-
     public boolean isActive() {
         return "N".equals(deleteYn);
-    }
-
-    public void matchWithMember(Member member) {
-        this.friendMember = member;
-        this.matchedYn = "Y";
-        this.matchedAt = LocalDateTime.now();
     }
 }

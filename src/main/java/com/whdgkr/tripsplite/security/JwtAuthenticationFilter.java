@@ -27,7 +27,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final List<String> PERMIT_ALL_PATHS = List.of(
             "/api/auth/**",
-            "/api/dev/**"
+            "/api/dev/**",
+            "/api/rooms",           // POST /api/rooms (방 생성)
+            "/api/rooms/auth"       // POST /api/rooms/auth (방 입장)
     );
 
     @Override
@@ -68,8 +70,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             new UsernamePasswordAuthenticationToken(memberId, null, Collections.emptyList());
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                     log.debug("[JWT Filter] Authentication set for memberId: {}", memberId);
+                } else if ("room".equals(tokenType)) {
+                    Long roomId = jwtProvider.getRoomIdFromToken(token);
+                    String roomCode = jwtProvider.getRoomCodeFromToken(token);
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(roomId, roomCode, Collections.emptyList());
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                    log.debug("[JWT Filter] Room authentication set for roomId: {}, roomCode: {}", roomId, roomCode);
                 } else {
-                    log.debug("[JWT Filter] Token type is not 'access': {}", tokenType);
+                    log.debug("[JWT Filter] Unknown token type: {}", tokenType);
                 }
             } else {
                 log.debug("[JWT Filter] Invalid token provided");
