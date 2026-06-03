@@ -11,7 +11,7 @@ TripSplite 앱의 Flutter 프론트엔드
 - 기존 `whdgkr-front`는 Flutter 앱 저장소인 `whdgkr-app`으로 변경됐다.
 - 웹 버전은 별도 저장소 `whdgkr-web`에서 관리한다.
 - API는 별도 저장소 `whdgkr-api`에서 관리한다.
-- 예전 도구 세션이나 IDE가 `/Users/moneystar/whdgkr-front`를 참조할 수 있으므로, 로컬에서는 `/Users/moneystar/whdgkr-front -> /Users/moneystar/whdgkr-app` 호환 symlink를 유지한다.
+- 로컬에 `whdgkr-front` 경로는 유지하지 않는다. 예전 도구 세션이나 IDE lock이 해당 경로를 참조하면 `whdgkr-app` 기준으로 다시 열어야 한다.
 
 ### 현재 개발 방향
 - 기존 회원가입/로그인 중심 앱에서 Room 기반 공유 정산 앱으로 전환 중
