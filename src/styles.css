@@ -100,6 +100,8 @@ input:focus, select:focus { border-color: #2d7a6b; outline: 3px solid #d9eee8; }
 .table { display: grid; gap: 8px; }
 .row, .expense-row, .balance-row, .transfer-row, .stat-row { align-items: center; gap: 12px; padding: 12px; border: 1px solid #e5ebe2; border-radius: 8px; }
 .row { display: grid; grid-template-columns: 1fr minmax(110px, auto) minmax(90px, auto); }
+.admin-room-button { width: 100%; text-align: left; background: #fff; color: inherit; }
+.admin-room-button:hover { border-color: #2d7a6b; background: #f7fbf8; }
 .expense-row { display: grid; grid-template-columns: 1fr auto auto; }
 .expense-row span, .balance-row span { display: block; margin-top: 4px; color: #65716b; font-size: 13px; }
 .text-danger { color: #b3261e; background: transparent; font-weight: 700; }

@@ -10,7 +10,6 @@ import {
   Plus,
   ReceiptText,
   RefreshCcw,
-  Share2,
   Settings,
   ShieldCheck,
   Users,
@@ -75,8 +74,27 @@ export function App() {
     });
   }
 
+  async function openAdminRoom(code: string) {
+    const normalized = code.trim().toUpperCase();
+    if (!normalized) return;
+
+    await run(async () => {
+      const nextRoom = await getRoomByCode(normalized);
+      setRoom(nextRoom);
+      setRoomCode(nextRoom.roomCode);
+      setTrip(nextRoom.tripId ? await getTripById(nextRoom.tripId) : null);
+      setSettlement(null);
+      setStatistics(null);
+      localStorage.setItem('whdgkr:lastRoomCode', nextRoom.roomCode);
+      setView('room');
+    });
+  }
+
   async function refreshTrip(nextView = view) {
-    if (!room?.tripId) return;
+    if (!room?.tripId) {
+      setMessage('이 방에는 아직 여행 정보가 없습니다.');
+      return;
+    }
     await run(async () => {
       setTrip(await getTripById(room.tripId!));
       setView(nextView);
@@ -201,7 +219,10 @@ export function App() {
   }
 
   async function loadSettlement() {
-    if (!room?.tripId) return;
+    if (!room?.tripId) {
+      setMessage('이 방에는 아직 정산할 여행 정보가 없습니다.');
+      return;
+    }
     await run(async () => {
       setSettlement(await getSettlement(room.tripId!));
       setView('settlement');
@@ -209,7 +230,10 @@ export function App() {
   }
 
   async function loadStatistics() {
-    if (!room?.tripId) return;
+    if (!room?.tripId) {
+      setMessage('이 방에는 아직 통계로 볼 여행 정보가 없습니다.');
+      return;
+    }
     await run(async () => {
       setStatistics(await getStatistics(room.tripId!));
       setView('statistics');
@@ -287,7 +311,7 @@ export function App() {
         {view === 'settlement' && <SettlementView settlement={settlement} />}
         {view === 'statistics' && <StatisticsView statistics={statistics} />}
         {view === 'friends' && <FriendsView friends={friends} reload={loadFriends} />}
-        {view === 'admin' && <AdminView rooms={adminRooms} onSubmit={handleAdmin} />}
+        {view === 'admin' && <AdminView rooms={adminRooms} onSubmit={handleAdmin} onOpenRoom={openAdminRoom} />}
       </section>
     </main>
   );
@@ -330,7 +354,7 @@ function JoinRoomView({ roomCode, setRoomCode, onSubmit }: { roomCode: string; s
 
 function RoomDetailView({ room, goTrip, goSettlement, goStatistics }: { room: Room | null; goTrip: () => void; goSettlement: () => void; goStatistics: () => void }) {
   if (!room) return <p className="empty">방 정보가 없습니다. 홈에서 방을 만들거나 입장하세요.</p>;
-  return <div className="stack"><section className="panel"><div className="title-row"><ShieldCheck /><h2>{room.title}</h2></div><div className="info-list"><Info label="방 코드" value={room.roomCode} copy /><Info label="상태" value={roomStatusLabel(room.status)} /><Info label="남은 기간" value={daysRemainingText(room.daysRemaining, room.isClosed, room.isExpired)} /><Info label="만료 예정" value={formatDate(room.expiresAt)} /></div></section><section className="panel"><h2>빠른 작업</h2><button className="list-action" onClick={goTrip}><ReceiptText /> 지출 관리</button><button className="list-action" onClick={goSettlement}><Calculator /> 정산하기</button><button className="list-action" onClick={goStatistics}><BarChart3 /> 통계 보기</button></section><button className="primary large" onClick={() => navigator.clipboard?.writeText(room.roomCode)}><Share2 size={18} /> 방 공유하기</button></div>;
+  return <div className="stack"><section className="panel"><div className="title-row"><ShieldCheck /><h2>{room.title}</h2></div><div className="info-list"><Info label="방 코드" value={room.roomCode} copy /><Info label="상태" value={roomStatusLabel(room.status)} /><Info label="남은 기간" value={daysRemainingText(room.daysRemaining, room.isClosed, room.isExpired)} /><Info label="만료 예정" value={formatDate(room.expiresAt)} /></div></section><section className="panel"><h2>빠른 작업</h2><button className="list-action" onClick={goTrip}><ReceiptText /> 지출 관리</button><button className="list-action" onClick={goSettlement}><Calculator /> 정산하기</button><button className="list-action" onClick={goStatistics}><BarChart3 /> 통계 보기</button></section><button className="primary large" onClick={() => navigator.clipboard?.writeText(room.roomCode)}><Copy size={18} /> 방 코드 복사</button></div>;
 }
 
 function TripDetailView({ trip, totalExpense, goAdd, goSettlement, goStatistics, onDeleteExpense }: { trip: Trip | null; totalExpense: number; goAdd: () => void; goSettlement: () => void; goStatistics: () => void; onDeleteExpense: (expenseId: number) => void }) {
@@ -352,15 +376,15 @@ function SettlementView({ settlement }: { settlement: Settlement | null }) {
 
 function StatisticsView({ statistics }: { statistics: Statistics | null }) {
   if (!statistics) return <p className="empty">통계 정보를 불러오세요.</p>;
-  return <div className="stack"><section className="trip-hero centered"><BarChart3 size={48} /><h2>지출 통계</h2><p>총 지출: {formatWon(statistics.totalExpense)}</p></section><section className="panel"><h2>카테고리별 지출</h2>{statistics.categoryStats.map((stat) => <div className="stat-row" key={stat.category}><span>{categoryIcon(stat.category)} {stat.categoryName}</span><div className="bar"><i style={{ width: `${Math.min(stat.percentage, 100)}%` }} /></div><strong>{formatWon(stat.amount)} · {stat.percentage.toFixed(1)}%</strong></div>)}</section></div>;
+  return <div className="stack"><section className="trip-hero centered"><BarChart3 size={48} /><h2>지출 통계</h2><p>총 지출: {formatWon(statistics.totalExpense)}</p></section><section className="panel"><h2>카테고리별 지출</h2>{statistics.categoryStats.map((stat) => <div className="stat-row" key={stat.category}><span>{categoryIcon(stat.category)} {stat.categoryName}</span><div className="bar"><i style={{ width: `${Math.min(stat.percentage, 100)}%` }} /></div><strong>{formatWon(stat.amount)} · {stat.percentage.toFixed(1)}%</strong></div>)}{!statistics.categoryStats.length && <p className="empty">아직 등록된 지출 내역이 없습니다.</p>}</section></div>;
 }
 
 function FriendsView({ friends, reload }: { friends: Friend[]; reload: () => void }) {
   return <section className="panel"><div className="section-header"><h2>친구 목록</h2><button onClick={reload}>다시 불러오기</button></div><div className="table">{friends.map((friend) => <div className="row" key={friend.id}><span>{friend.name}</span><span>{friend.email ?? friend.phone ?? '-'}</span><strong>{friend.friendId}</strong></div>)}{!friends.length && <p className="empty">친구 목록이 비어 있습니다.</p>}</div></section>;
 }
 
-function AdminView({ rooms, onSubmit }: { rooms: AdminRoom[]; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  return <section className="panel"><h2>관리자 방 목록</h2><form className="inline-form" onSubmit={onSubmit}><input name="masterCode" placeholder="마스터 코드" /><button className="primary" type="submit">조회</button></form><div className="table">{rooms.map((room) => <div className="row" key={room.roomId}><span>{room.title}</span><span>{room.roomCode} · {roomStatusLabel(room.status)}</span><strong>{room.participantCount}명</strong></div>)}{!rooms.length && <p className="empty">조회된 방이 없습니다.</p>}</div></section>;
+function AdminView({ rooms, onSubmit, onOpenRoom }: { rooms: AdminRoom[]; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onOpenRoom: (roomCode: string) => void }) {
+  return <section className="panel"><h2>관리자 방 목록</h2><form className="inline-form" onSubmit={onSubmit}><input name="masterCode" defaultValue="TRIPSPLITE_ADMIN_2026" placeholder="마스터 코드" /><button className="primary" type="submit">조회</button></form><div className="table">{rooms.map((room) => <button className="row admin-room-button" key={room.roomId} onClick={() => onOpenRoom(room.roomCode)}><span>{room.title}</span><span>{room.roomCode} · {roomStatusLabel(room.status)}</span><strong>{room.participantCount}명</strong></button>)}{!rooms.length && <p className="empty">조회된 방이 없습니다.</p>}</div></section>;
 }
 
 function CreatedDialog({ info, onClose }: { info: { title: string; entryInfo: string; closePin: string; roomCode: string }; onClose: () => void }) {
