@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -50,6 +51,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/dev/**").permitAll()
                         .requestMatchers("/api/rooms", "/api/rooms/auth").permitAll()  // 방 생성/입장
+                        .requestMatchers(HttpMethod.GET, "/api/trips/*").permitAll()  // 여행 조회
+                        .requestMatchers(HttpMethod.GET, "/api/trips/*/settlement").permitAll()  // 정산 조회
+                        .requestMatchers(HttpMethod.GET, "/api/trips/*/statistics").permitAll()  // 통계 조회
                         .requestMatchers("/api/friends/**").permitAll()  // 친구 관리 (Room 시스템에서는 인증 불필요)
                         .requestMatchers("/api/admin/**").permitAll()  // 관리자 (마스터 코드로 자체 인증)
                         .requestMatchers("/error").permitAll()

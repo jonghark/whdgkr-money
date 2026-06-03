@@ -35,10 +35,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
+        String method = request.getMethod();
         boolean skip = PERMIT_ALL_PATHS.stream()
                 .anyMatch(pattern -> pathMatcher.match(pattern, path));
+        boolean readOnlyTrip = "GET".equals(method)
+                && (pathMatcher.match("/api/trips/*", path)
+                || pathMatcher.match("/api/trips/*/settlement", path)
+                || pathMatcher.match("/api/trips/*/statistics", path));
+        skip = skip || readOnlyTrip;
         if (skip) {
-            log.info("[JWT] SKIP_FILTER path={}", path);
+            log.info("[JWT] SKIP_FILTER method={}, path={}", method, path);
         }
         return skip;
     }
