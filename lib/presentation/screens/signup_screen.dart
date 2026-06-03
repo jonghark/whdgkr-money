@@ -76,33 +76,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     super.dispose();
   }
 
-  void _showErrorDetails(BuildContext context, AuthErrorDetails details) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.bug_report, color: Colors.orange),
-            SizedBox(width: 8),
-            Text('에러 상세 (DEV)'),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            details.toDisplayString(),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('닫기'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -130,14 +103,32 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             children: [
               Icon(Icons.terminal, size: 14, color: Colors.green),
               SizedBox(width: 4),
-              Text('DEV 진단 패널', style: TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.bold)),
+              Text('DEV 진단 패널',
+                  style: TextStyle(
+                      color: Colors.green,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold)),
             ],
           ),
           const Divider(color: Colors.grey, height: 8),
-          Text('Action: ${diagState.lastAction}', style: const TextStyle(color: Colors.white, fontSize: 10, fontFamily: 'monospace')),
-          Text('Endpoint: ${diagState.lastEndpoint ?? '-'}', style: const TextStyle(color: Colors.white70, fontSize: 10, fontFamily: 'monospace')),
-          Text('Status: ${diagState.lastStatusCode ?? '-'}', style: TextStyle(color: _getStatusColor(diagState.lastStatusCode), fontSize: 10, fontFamily: 'monospace')),
-          Text('Error: ${diagState.lastErrorMessage ?? '-'}', style: const TextStyle(color: Colors.redAccent, fontSize: 10, fontFamily: 'monospace')),
+          Text('Action: ${diagState.lastAction}',
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 10, fontFamily: 'monospace')),
+          Text('Endpoint: ${diagState.lastEndpoint ?? '-'}',
+              style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 10,
+                  fontFamily: 'monospace')),
+          Text('Status: ${diagState.lastStatusCode ?? '-'}',
+              style: TextStyle(
+                  color: _getStatusColor(diagState.lastStatusCode),
+                  fontSize: 10,
+                  fontFamily: 'monospace')),
+          Text('Error: ${diagState.lastErrorMessage ?? '-'}',
+              style: const TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 10,
+                  fontFamily: 'monospace')),
         ],
       ),
     );
@@ -181,11 +172,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       debugPrint('[SIGNUP] Calling authProvider.signup()');
 
       final result = await ref.read(authProvider.notifier).signup(
-        loginId: _loginIdController.text.trim(),
-        password: _passwordController.text,
-        name: _nameController.text.trim(),
-        email: _emailController.text.trim(),
-      );
+            loginId: _loginIdController.text.trim(),
+            password: _passwordController.text,
+            name: _nameController.text.trim(),
+            email: _emailController.text.trim(),
+          );
 
       debugPrint('[SIGNUP] Result: $result');
 
@@ -202,7 +193,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         // 실패 시 에러 메시지만 표시하고 현재 페이지 유지
         // 로컬 상태에만 저장 (authProvider state 변경 없음 = 라우터 리다이렉트 방지)
         setState(() => _errorMessage = result['error'] ?? '회원가입 실패');
-        _showSnackBar('회원가입 실패: ${result['error'] ?? '알 수 없는 오류'}', isError: true);
+        _showSnackBar('회원가입 실패: ${result['error'] ?? '알 수 없는 오류'}',
+            isError: true);
       }
     } catch (e, stackTrace) {
       debugPrint('[SIGNUP] Unexpected error: $e');
@@ -254,18 +246,21 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.info_outline, size: 16, color: Colors.amber),
+                            Icon(Icons.info_outline,
+                                size: 16, color: Colors.amber),
                             SizedBox(width: 4),
                             Text(
                               '테스트용 예시 계정 정보 (DEV)',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                           ],
                         ),
                         SizedBox(height: 8),
                         Text(
                           '이름: user1\n아이디: user1\n이메일: user1@example.com\n비밀번호: 1234',
-                          style: TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                          style:
+                              TextStyle(fontSize: 12, fontFamily: 'monospace'),
                         ),
                         SizedBox(height: 8),
                         Text(
@@ -338,7 +333,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     if (value == null || value.trim().isEmpty) {
                       return '이메일을 입력해주세요';
                     }
-                    if (!RegExp(r'^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$').hasMatch(value)) {
+                    if (!RegExp(r'^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$')
+                        .hasMatch(value)) {
                       return '이메일 형식을 확인해주세요(영문만 가능)';
                     }
                     return null;
@@ -384,7 +380,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     ),
                     child: Text(
                       _errorMessage!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
+                      style: TextStyle(
+                          color:
+                              Theme.of(context).colorScheme.onErrorContainer),
                       textAlign: TextAlign.center,
                     ),
                   ),

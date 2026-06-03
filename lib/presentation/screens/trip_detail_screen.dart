@@ -4,13 +4,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
 import 'package:whdgkr/core/theme/app_theme.dart';
-import 'package:whdgkr/core/utils/phone_formatter.dart';
+import 'package:whdgkr/core/storage/secure_storage.dart';
 import 'package:whdgkr/presentation/providers/trip_provider.dart';
 import 'package:whdgkr/presentation/providers/friend_provider.dart';
 import 'package:whdgkr/data/models/trip.dart';
 import 'package:whdgkr/data/models/expense.dart';
 import 'package:whdgkr/data/models/friend.dart';
 import 'package:intl/intl.dart';
+
+/// 개인 PIN 입력 다이얼로그
+Future<String?> _showPinDialog(BuildContext context, String title) async {
+  final pinController = TextEditingController();
+  final result = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: pinController,
+        decoration: const InputDecoration(
+          labelText: '개인 PIN (4자리)',
+          border: OutlineInputBorder(),
+        ),
+        keyboardType: TextInputType.number,
+        obscureText: true,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(4),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, pinController.text),
+          child: const Text('확인'),
+        ),
+      ],
+    ),
+  );
+  pinController.dispose();
+  return result;
+}
 
 /// 지출 삭제 확인 다이얼로그
 Future<void> _showDeleteExpenseDialog(
@@ -31,7 +67,8 @@ Future<void> _showDeleteExpenseDialog(
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
+          child:
+              const Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
         ),
       ],
     ),
@@ -39,9 +76,17 @@ Future<void> _showDeleteExpenseDialog(
 
   if (confirmed != true) return;
 
+  // 개인 PIN 확인 (저장된 PIN 우선, 없으면 다이얼로그)
+  String? personalPin = await SecureStorage.getPersonalPin();
+  if (personalPin == null || personalPin.isEmpty) {
+    if (!context.mounted) return;
+    personalPin = await _showPinDialog(context, '개인 PIN 확인');
+    if (personalPin == null || personalPin.isEmpty) return;
+  }
+
   try {
     final repository = ref.read(tripRepositoryProvider);
-    await repository.deleteExpense(expense.id);
+    await repository.deleteExpense(expense.id, personalPin: personalPin);
 
     ref.invalidate(tripDetailProvider(tripId));
     ref.invalidate(settlementProvider(tripId));
@@ -72,14 +117,16 @@ class TripDetailScreen extends ConsumerWidget {
 
   const TripDetailScreen({super.key, required this.tripId});
 
-  void _showCompanionManagement(BuildContext context, WidgetRef ref, Trip trip) {
+  void _showCompanionManagement(
+      BuildContext context, WidgetRef ref, Trip trip) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => CompanionManagementSheet(tripId: tripId, trip: trip),
+      builder: (context) =>
+          CompanionManagementSheet(tripId: tripId, trip: trip),
     );
   }
 
@@ -97,7 +144,8 @@ class TripDetailScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('여행 상세', style: TextStyle(fontWeight: FontWeight.bold)),
+        title:
+            const Text('여행 상세', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
             icon: const Icon(Icons.bar_chart),
@@ -112,6 +160,53 @@ class TripDetailScreen extends ConsumerWidget {
             onPressed: () {
               context.push('/trip/$tripId/settlement');
             },
+          ),
+          PopupMenuButton<String>(
+            onSelected: (value) async {
+              if (value == 'logout') {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('방 나가기'),
+                    content: const Text(
+                        '현재 방에서 나가시겠습니까?\n다시 입장하려면 방 코드와 PIN이 필요합니다.'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('취소'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.negativeRed),
+                        child: const Text('나가기'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  await SecureStorage.clearTokens();
+                  if (context.mounted) {
+                    context.go('/');
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('방에서 나왔습니다'),
+                          backgroundColor: AppTheme.positiveGreen),
+                    );
+                  }
+                }
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'logout',
+                child: Row(children: [
+                  Icon(Icons.logout, size: 20),
+                  SizedBox(width: 8),
+                  Text('방 나가기')
+                ]),
+              ),
+            ],
           ),
         ],
       ),
@@ -170,7 +265,8 @@ class TripDetailScreen extends ConsumerWidget {
                                     ),
                                     const SizedBox(height: 2),
                                     InkWell(
-                                      onTap: () => _showDateEditDialog(context, ref, trip),
+                                      onTap: () => _showDateEditDialog(
+                                          context, ref, trip),
                                       borderRadius: BorderRadius.circular(4),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
@@ -179,14 +275,16 @@ class TripDetailScreen extends ConsumerWidget {
                                             '${dateFormat.format(trip.startDate)} - ${dateFormat.format(trip.endDate)}',
                                             style: TextStyle(
                                               fontSize: 13,
-                                              color: Colors.white.withValues(alpha: 0.9),
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.9),
                                             ),
                                           ),
                                           const SizedBox(width: 4),
                                           Icon(
                                             Icons.edit,
                                             size: 14,
-                                            color: Colors.white.withValues(alpha: 0.7),
+                                            color: Colors.white
+                                                .withValues(alpha: 0.7),
                                           ),
                                         ],
                                       ),
@@ -203,14 +301,16 @@ class TripDetailScreen extends ConsumerWidget {
                               padding: const EdgeInsets.only(bottom: 6),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.star, color: Colors.amber, size: 18),
+                                  const Icon(Icons.star,
+                                      color: Colors.amber, size: 18),
                                   const SizedBox(width: 6),
                                   Text(
                                     '대표: ${trip.owner!.name}',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.white.withValues(alpha: 0.9),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
                                     ),
                                   ),
                                 ],
@@ -219,7 +319,8 @@ class TripDetailScreen extends ConsumerWidget {
                           // Companions row with management button
                           Row(
                             children: [
-                              const Icon(Icons.people, color: Colors.white, size: 18),
+                              const Icon(Icons.people,
+                                  color: Colors.white, size: 18),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
@@ -234,10 +335,12 @@ class TripDetailScreen extends ConsumerWidget {
                               ),
                               const SizedBox(width: 8),
                               InkWell(
-                                onTap: () => _showCompanionManagement(context, ref, trip),
+                                onTap: () => _showCompanionManagement(
+                                    context, ref, trip),
                                 borderRadius: BorderRadius.circular(16),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
                                     color: Colors.white.withValues(alpha: 0.25),
                                     borderRadius: BorderRadius.circular(16),
@@ -245,7 +348,8 @@ class TripDetailScreen extends ConsumerWidget {
                                   child: const Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(Icons.settings, color: Colors.white, size: 14),
+                                      Icon(Icons.settings,
+                                          color: Colors.white, size: 14),
                                       SizedBox(width: 4),
                                       Text(
                                         '관리',
@@ -269,7 +373,9 @@ class TripDetailScreen extends ConsumerWidget {
                   // Settlement Summary & Expense Cards
                   settlementAsync.when(
                     data: (settlement) {
-                      final needsSettlement = settlement.balances.where((b) => b.netBalance != 0).length;
+                      final needsSettlement = settlement.balances
+                          .where((b) => b.netBalance != 0)
+                          .length;
 
                       return Padding(
                         padding: const EdgeInsets.all(12),
@@ -296,11 +402,14 @@ class TripDetailScreen extends ConsumerWidget {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           const Text(
                                             '총 지출',
-                                            style: TextStyle(fontSize: 13, color: Colors.grey),
+                                            style: TextStyle(
+                                                fontSize: 13,
+                                                color: Colors.grey),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
@@ -323,9 +432,12 @@ class TripDetailScreen extends ConsumerWidget {
                             // Settlement Summary Card (NEW)
                             if (settlement.balances.isNotEmpty)
                               Card(
-                                color: needsSettlement > 0 ? Colors.orange.shade50 : AppTheme.lightGreen,
+                                color: needsSettlement > 0
+                                    ? Colors.orange.shade50
+                                    : AppTheme.lightGreen,
                                 child: InkWell(
-                                  onTap: () => context.push('/trip/$tripId/settlement'),
+                                  onTap: () =>
+                                      context.push('/trip/$tripId/settlement'),
                                   borderRadius: BorderRadius.circular(12),
                                   child: Padding(
                                     padding: const EdgeInsets.all(12),
@@ -336,19 +448,26 @@ class TripDetailScreen extends ConsumerWidget {
                                           decoration: BoxDecoration(
                                             color: needsSettlement > 0
                                                 ? Colors.orange.shade100
-                                                : AppTheme.primaryGreen.withValues(alpha: 0.2),
-                                            borderRadius: BorderRadius.circular(10),
+                                                : AppTheme.primaryGreen
+                                                    .withValues(alpha: 0.2),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
                                           ),
                                           child: Icon(
-                                            needsSettlement > 0 ? Icons.sync_alt : Icons.check_circle,
-                                            color: needsSettlement > 0 ? AppTheme.accentOrange : AppTheme.primaryGreen,
+                                            needsSettlement > 0
+                                                ? Icons.sync_alt
+                                                : Icons.check_circle,
+                                            color: needsSettlement > 0
+                                                ? AppTheme.accentOrange
+                                                : AppTheme.primaryGreen,
                                             size: 24,
                                           ),
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 needsSettlement > 0
@@ -392,7 +511,8 @@ class TripDetailScreen extends ConsumerWidget {
                                 child: Padding(
                                   padding: const EdgeInsets.all(12),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
@@ -400,7 +520,8 @@ class TripDetailScreen extends ConsumerWidget {
                                             padding: const EdgeInsets.all(6),
                                             decoration: BoxDecoration(
                                               color: AppTheme.lightGreen,
-                                              borderRadius: BorderRadius.circular(6),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
                                             ),
                                             child: const Icon(
                                               Icons.people,
@@ -421,14 +542,17 @@ class TripDetailScreen extends ConsumerWidget {
                                       const SizedBox(height: 12),
                                       ...settlement.balances.map((balance) {
                                         return Padding(
-                                          padding: const EdgeInsets.only(bottom: 10),
+                                          padding:
+                                              const EdgeInsets.only(bottom: 10),
                                           child: Row(
                                             children: [
                                               CircleAvatar(
                                                 radius: 16,
                                                 backgroundColor: balance.isOwed
                                                     ? AppTheme.lightGreen
-                                                    : (balance.isOwing ? Colors.orange.shade50 : Colors.grey.shade200),
+                                                    : (balance.isOwing
+                                                        ? Colors.orange.shade50
+                                                        : Colors.grey.shade200),
                                                 child: Text(
                                                   balance.participantName[0],
                                                   style: TextStyle(
@@ -436,19 +560,24 @@ class TripDetailScreen extends ConsumerWidget {
                                                     fontSize: 13,
                                                     color: balance.isOwed
                                                         ? AppTheme.primaryGreen
-                                                        : (balance.isOwing ? AppTheme.accentOrange : Colors.grey),
+                                                        : (balance.isOwing
+                                                            ? AppTheme
+                                                                .accentOrange
+                                                            : Colors.grey),
                                                   ),
                                                 ),
                                               ),
                                               const SizedBox(width: 10),
                                               Expanded(
                                                 child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
                                                   children: [
                                                     Text(
                                                       balance.participantName,
                                                       style: const TextStyle(
-                                                        fontWeight: FontWeight.bold,
+                                                        fontWeight:
+                                                            FontWeight.bold,
                                                         fontSize: 13,
                                                       ),
                                                     ),
@@ -463,34 +592,59 @@ class TripDetailScreen extends ConsumerWidget {
                                                 ),
                                               ),
                                               Column(
-                                                crossAxisAlignment: CrossAxisAlignment.end,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.end,
                                                 children: [
                                                   Text(
                                                     '${balance.formattedNetBalance}원',
                                                     style: TextStyle(
                                                       fontSize: 14,
-                                                      fontWeight: FontWeight.bold,
+                                                      fontWeight:
+                                                          FontWeight.bold,
                                                       color: balance.isOwed
-                                                          ? AppTheme.positiveGreen
-                                                          : (balance.isOwing ? AppTheme.negativeRed : AppTheme.neutralGray),
+                                                          ? AppTheme
+                                                              .positiveGreen
+                                                          : (balance.isOwing
+                                                              ? AppTheme
+                                                                  .negativeRed
+                                                              : AppTheme
+                                                                  .neutralGray),
                                                     ),
                                                   ),
                                                   Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 5,
+                                                        vertical: 1),
                                                     decoration: BoxDecoration(
                                                       color: balance.isOwed
                                                           ? AppTheme.lightGreen
-                                                          : (balance.isOwing ? Colors.orange.shade50 : Colors.grey.shade200),
-                                                      borderRadius: BorderRadius.circular(6),
+                                                          : (balance.isOwing
+                                                              ? Colors.orange
+                                                                  .shade50
+                                                              : Colors.grey
+                                                                  .shade200),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              6),
                                                     ),
                                                     child: Text(
-                                                      balance.isOwed ? '받을 돈' : (balance.isOwing ? '보낼 돈' : '정산완료'),
+                                                      balance.isOwed
+                                                          ? '받을 돈'
+                                                          : (balance.isOwing
+                                                              ? '보낼 돈'
+                                                              : '정산완료'),
                                                       style: TextStyle(
                                                         fontSize: 9,
-                                                        fontWeight: FontWeight.bold,
+                                                        fontWeight:
+                                                            FontWeight.bold,
                                                         color: balance.isOwed
-                                                            ? AppTheme.primaryGreen
-                                                            : (balance.isOwing ? AppTheme.accentOrange : Colors.grey),
+                                                            ? AppTheme
+                                                                .primaryGreen
+                                                            : (balance.isOwing
+                                                                ? AppTheme
+                                                                    .accentOrange
+                                                                : Colors.grey),
                                                       ),
                                                     ),
                                                   ),
@@ -520,11 +674,18 @@ class TripDetailScreen extends ConsumerWidget {
                           padding: const EdgeInsets.all(12),
                           child: Column(
                             children: [
-                              const Icon(Icons.receipt_long, color: AppTheme.primaryGreen, size: 28),
+                              const Icon(Icons.receipt_long,
+                                  color: AppTheme.primaryGreen, size: 28),
                               const SizedBox(height: 6),
-                              const Text('총 지출', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                              const Text('총 지출',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Colors.grey)),
                               const SizedBox(height: 2),
-                              const Text('0원', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen)),
+                              const Text('0원',
+                                  style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.primaryGreen)),
                             ],
                           ),
                         ),
@@ -540,7 +701,8 @@ class TripDetailScreen extends ConsumerWidget {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.receipt_long, size: 18, color: AppTheme.primaryGreen),
+                            const Icon(Icons.receipt_long,
+                                size: 18, color: AppTheme.primaryGreen),
                             const SizedBox(width: 6),
                             Text(
                               '지출 목록 (${trip.expenses.length})',
@@ -552,7 +714,8 @@ class TripDetailScreen extends ConsumerWidget {
                           ],
                         ),
                         TextButton.icon(
-                          onPressed: () => context.push('/trip/$tripId/add-expense'),
+                          onPressed: () =>
+                              context.push('/trip/$tripId/add-expense'),
                           icon: const Icon(Icons.add, size: 18),
                           label: const Text('지출 추가'),
                           style: TextButton.styleFrom(
@@ -588,7 +751,8 @@ class TripDetailScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 6),
                           ElevatedButton.icon(
-                            onPressed: () => context.push('/trip/$tripId/add-expense'),
+                            onPressed: () =>
+                                context.push('/trip/$tripId/add-expense'),
                             icon: const Icon(Icons.add, size: 18),
                             label: const Text('첫 지출 추가하기'),
                             style: ElevatedButton.styleFrom(
@@ -614,7 +778,8 @@ class TripDetailScreen extends ConsumerWidget {
                                   extentRatio: 0.25,
                                   children: [
                                     SlidableAction(
-                                      onPressed: (_) => context.push('/trip/$tripId/expense/${expense.id}'),
+                                      onPressed: (_) => context.push(
+                                          '/trip/$tripId/expense/${expense.id}'),
                                       backgroundColor: Colors.blue,
                                       foregroundColor: Colors.white,
                                       icon: Icons.edit,
@@ -627,7 +792,8 @@ class TripDetailScreen extends ConsumerWidget {
                                   extentRatio: 0.25,
                                   children: [
                                     SlidableAction(
-                                      onPressed: (_) => _showDeleteExpenseDialog(
+                                      onPressed: (_) =>
+                                          _showDeleteExpenseDialog(
                                         context,
                                         ref,
                                         tripId,
@@ -644,7 +810,8 @@ class TripDetailScreen extends ConsumerWidget {
                                   margin: EdgeInsets.zero,
                                   child: ListTile(
                                     dense: true,
-                                    onTap: () => context.push('/trip/$tripId/expense/${expense.id}'),
+                                    onTap: () => context.push(
+                                        '/trip/$tripId/expense/${expense.id}'),
                                     leading: Container(
                                       padding: const EdgeInsets.all(6),
                                       decoration: BoxDecoration(
@@ -659,11 +826,15 @@ class TripDetailScreen extends ConsumerWidget {
                                     ),
                                     title: Text(
                                       expense.title,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14),
                                     ),
                                     subtitle: Text(
                                       '${DateFormat('yyyy-MM-dd').format(expense.occurredAt)} · ${expense.payerSummaryText}',
-                                      style: TextStyle(color: Colors.grey[600], fontSize: 11),
+                                      style: TextStyle(
+                                          color: Colors.grey[600],
+                                          fontSize: 11),
                                     ),
                                     trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -724,63 +895,32 @@ class CompanionManagementSheet extends ConsumerStatefulWidget {
   final int tripId;
   final Trip trip;
 
-  const CompanionManagementSheet({super.key, required this.tripId, required this.trip});
+  const CompanionManagementSheet(
+      {super.key, required this.tripId, required this.trip});
 
   @override
-  ConsumerState<CompanionManagementSheet> createState() => _CompanionManagementSheetState();
+  ConsumerState<CompanionManagementSheet> createState() =>
+      _CompanionManagementSheetState();
 }
 
-class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSheet> {
+class _CompanionManagementSheetState
+    extends ConsumerState<CompanionManagementSheet> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _emailController = TextEditingController();
   bool _isLoading = false;
 
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
-    _emailController.dispose();
     super.dispose();
-  }
-
-  String _sanitizePhone(String phone) {
-    return phone.replaceAll(RegExp(r'[^0-9]'), '');
-  }
-
-  bool _isValidEmail(String email) {
-    if (email.isEmpty) return true;
-    return RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email);
   }
 
   /// 친구가 이미 동행자로 등록되어 있는지 확인
   bool _isFriendAlreadyCompanion(Friend friend) {
     final activeCompanions = widget.trip.activeParticipants;
-
     for (final companion in activeCompanions) {
-      // 전화번호로 비교 (숫자만)
-      if (friend.phone != null && companion.phone != null) {
-        final friendPhone = _sanitizePhone(friend.phone!);
-        final companionPhone = _sanitizePhone(companion.phone!);
-        if (friendPhone.isNotEmpty && friendPhone == companionPhone) {
-          return true;
-        }
-      }
-      // 이메일로 비교 (소문자)
-      if (friend.email != null && companion.email != null) {
-        final friendEmail = friend.email!.trim().toLowerCase();
-        final companionEmail = companion.email!.trim().toLowerCase();
-        if (friendEmail.isNotEmpty && friendEmail == companionEmail) {
-          return true;
-        }
-      }
-      // 이름으로 비교 (전화/이메일 없는 경우)
-      if (friend.phone == null && friend.email == null &&
-          companion.phone == null && companion.email == null) {
-        if (friend.name.trim() == companion.name.trim()) {
-          return true;
-        }
+      if (friend.name.trim() == companion.name.trim()) {
+        return true;
       }
     }
     return false;
@@ -792,12 +932,9 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
 
     try {
       final repository = ref.read(tripRepositoryProvider);
-      final phone = friend.phone != null ? _sanitizePhone(friend.phone!) : null;
 
       await repository.addParticipant(widget.tripId, {
         'name': friend.name.trim(),
-        'phone': phone?.isEmpty == true ? null : phone,
-        'email': friend.email?.trim().toLowerCase(),
       });
 
       ref.invalidate(tripDetailProvider(widget.tripId));
@@ -817,7 +954,9 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('추가 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('추가 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -847,12 +986,9 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
 
     try {
       final repository = ref.read(tripRepositoryProvider);
-      final phone = _sanitizePhone(_phoneController.text.trim());
 
       await repository.addParticipant(widget.tripId, {
         'name': _nameController.text.trim(),
-        'phone': phone.isEmpty ? null : phone,
-        'email': _emailController.text.trim().isEmpty ? null : _emailController.text.trim().toLowerCase(),
       });
 
       ref.invalidate(tripDetailProvider(widget.tripId));
@@ -863,17 +999,19 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
 
       if (mounted) {
         _nameController.clear();
-        _phoneController.clear();
-        _emailController.clear();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('동행자가 추가되었습니다'), backgroundColor: AppTheme.positiveGreen),
+          const SnackBar(
+              content: Text('동행자가 추가되었습니다'),
+              backgroundColor: AppTheme.positiveGreen),
         );
         Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('추가 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('추가 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -884,7 +1022,9 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
   Future<void> _deleteCompanion(Participant companion) async {
     if (companion.isOwner) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('대표는 삭제할 수 없습니다'), backgroundColor: AppTheme.negativeRed),
+        const SnackBar(
+            content: Text('대표는 삭제할 수 없습니다'),
+            backgroundColor: AppTheme.negativeRed),
       );
       return;
     }
@@ -895,10 +1035,13 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
         title: const Text('동행자 삭제'),
         content: Text('${companion.name}을(를) 삭제하시겠습니까?\n기존 지출 내역은 유지됩니다.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('취소')),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
+            child:
+                const Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
           ),
         ],
       ),
@@ -918,14 +1061,18 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('동행자가 삭제되었습니다'), backgroundColor: AppTheme.positiveGreen),
+          const SnackBar(
+              content: Text('동행자가 삭제되었습니다'),
+              backgroundColor: AppTheme.positiveGreen),
         );
         Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('삭제 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('삭제 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -985,14 +1132,17 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('새 동행자 추가', style: TextStyle(fontWeight: FontWeight.bold)),
+                            const Text('새 동행자 추가',
+                                style: TextStyle(fontWeight: FontWeight.bold)),
                             TextButton.icon(
-                              onPressed: _isLoading ? null : _showFriendSelectionSheet,
+                              onPressed:
+                                  _isLoading ? null : _showFriendSelectionSheet,
                               icon: const Icon(Icons.group_add, size: 18),
                               label: const Text('친구에서 추가'),
                               style: TextButton.styleFrom(
                                 foregroundColor: AppTheme.primaryGreen,
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
                               ),
                             ),
                           ],
@@ -1012,53 +1162,19 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
                             return null;
                           },
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _phoneController,
-                                decoration: const InputDecoration(
-                                  labelText: '전화번호',
-                                  hintText: '010-1234-5678',
-                                  isDense: true,
-                                  prefixIcon: Icon(Icons.phone, size: 20),
-                                ),
-                                keyboardType: TextInputType.phone,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.allow(RegExp(r'[0-9\-]')),
-                                  PhoneNumberFormatter(),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _emailController,
-                                decoration: const InputDecoration(
-                                  labelText: '이메일',
-                                  isDense: true,
-                                  prefixIcon: Icon(Icons.email, size: 20),
-                                ),
-                                keyboardType: TextInputType.emailAddress,
-                                validator: (value) {
-                                  if (value != null && value.isNotEmpty && !_isValidEmail(value)) {
-                                    return '올바른 이메일 형식이 아닙니다';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
                             onPressed: _isLoading ? null : _addCompanion,
-                            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryGreen),
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryGreen),
                             child: _isLoading
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white))
                                 : const Text('추가'),
                           ),
                         ),
@@ -1070,7 +1186,8 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
               const SizedBox(height: 16),
 
               // Current companions section
-              const Text('현재 동행자', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('현재 동행자',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
 
               // Companion list items
@@ -1084,15 +1201,20 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
                     dense: true,
                     leading: CircleAvatar(
                       radius: 18,
-                      backgroundColor: companion.isOwner ? Colors.amber.shade100 : AppTheme.lightGreen,
+                      backgroundColor: companion.isOwner
+                          ? Colors.amber.shade100
+                          : AppTheme.lightGreen,
                       child: companion.isOwner
-                          ? const Icon(Icons.star, color: Colors.amber, size: 18)
+                          ? const Icon(Icons.star,
+                              color: Colors.amber, size: 18)
                           : Text(
                               companion.name[0],
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
-                                color: isDeleted ? Colors.grey : AppTheme.primaryGreen,
+                                color: isDeleted
+                                    ? Colors.grey
+                                    : AppTheme.primaryGreen,
                               ),
                             ),
                     ),
@@ -1103,49 +1225,54 @@ class _CompanionManagementSheetState extends ConsumerState<CompanionManagementSh
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            decoration: isDeleted ? TextDecoration.lineThrough : null,
+                            decoration:
+                                isDeleted ? TextDecoration.lineThrough : null,
                             color: isDeleted ? Colors.grey : null,
                           ),
                         ),
                         if (companion.isOwner) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
                             decoration: BoxDecoration(
                               color: Colors.amber.shade100,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
                               '대표',
-                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.amber),
+                              style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.amber),
                             ),
                           ),
                         ],
                         if (isDeleted) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
                             decoration: BoxDecoration(
                               color: Colors.grey.shade300,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
                               '삭제됨',
-                              style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.grey),
+                              style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.grey),
                             ),
                           ),
                         ],
                       ],
                     ),
-                    subtitle: companion.phone != null || companion.email != null
-                        ? Text(
-                            [companion.phone, companion.email].where((e) => e != null).join(' / '),
-                            style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                          )
-                        : null,
+                    subtitle: null,
                     trailing: !companion.isOwner && !isDeleted
                         ? IconButton(
-                            icon: const Icon(Icons.delete_outline, color: AppTheme.negativeRed, size: 20),
+                            icon: const Icon(Icons.delete_outline,
+                                color: AppTheme.negativeRed, size: 20),
                             onPressed: () => _deleteCompanion(companion),
                           )
                         : null,
@@ -1288,7 +1415,9 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('수정 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('수정 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -1298,7 +1427,8 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final hasChanges = _startDate != widget.trip.startDate || _endDate != widget.trip.endDate;
+    final hasChanges =
+        _startDate != widget.trip.startDate || _endDate != widget.trip.endDate;
     final isValid = !_startDate.isAfter(_endDate);
     final canSave = hasChanges && isValid && !_isLoading;
 
@@ -1321,16 +1451,20 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
                       color: AppTheme.lightGreen,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.calendar_month, color: AppTheme.primaryGreen, size: 20),
+                    child: const Icon(Icons.calendar_month,
+                        color: AppTheme.primaryGreen, size: 20),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('일정 수정', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text('일정 수정',
+                            style: TextStyle(
+                                fontSize: 18, fontWeight: FontWeight.bold)),
                         SizedBox(height: 2),
-                        Text('여행 기간을 변경할 수 있어요', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text('여행 기간을 변경할 수 있어요',
+                            style: TextStyle(fontSize: 12, color: Colors.grey)),
                       ],
                     ),
                   ),
@@ -1347,7 +1481,11 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
               const SizedBox(height: 20),
 
               // Period Section
-              const Text('기간', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey)),
+              const Text('기간',
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey)),
               const SizedBox(height: 8),
               Container(
                 decoration: BoxDecoration(
@@ -1359,21 +1497,28 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
                     // Start Date
                     InkWell(
                       onTap: _selectStartDate,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(12)),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 14),
                         child: Row(
                           children: [
-                            Icon(Icons.calendar_today, size: 18, color: Colors.grey[600]),
+                            Icon(Icons.calendar_today,
+                                size: 18, color: Colors.grey[600]),
                             const SizedBox(width: 12),
-                            const Text('시작일', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                            const Text('시작일',
+                                style: TextStyle(
+                                    fontSize: 13, color: Colors.grey)),
                             const Spacer(),
                             Text(
                               _dateFormat.format(_startDate),
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(width: 4),
-                            Icon(Icons.chevron_right, size: 18, color: Colors.grey[400]),
+                            Icon(Icons.chevron_right,
+                                size: 18, color: Colors.grey[400]),
                           ],
                         ),
                       ),
@@ -1382,21 +1527,28 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
                     // End Date
                     InkWell(
                       onTap: _selectEndDate,
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+                      borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(12)),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 14),
                         child: Row(
                           children: [
-                            Icon(Icons.calendar_today, size: 18, color: Colors.grey[600]),
+                            Icon(Icons.calendar_today,
+                                size: 18, color: Colors.grey[600]),
                             const SizedBox(width: 12),
-                            const Text('종료일', style: TextStyle(fontSize: 13, color: Colors.grey)),
+                            const Text('종료일',
+                                style: TextStyle(
+                                    fontSize: 13, color: Colors.grey)),
                             const Spacer(),
                             Text(
                               _dateFormat.format(_endDate),
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(width: 4),
-                            Icon(Icons.chevron_right, size: 18, color: Colors.grey[400]),
+                            Icon(Icons.chevron_right,
+                                size: 18, color: Colors.grey[400]),
                           ],
                         ),
                       ),
@@ -1411,11 +1563,13 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline, size: 14, color: AppTheme.negativeRed),
+                      const Icon(Icons.error_outline,
+                          size: 14, color: AppTheme.negativeRed),
                       const SizedBox(width: 4),
                       Text(
                         '시작일은 종료일 이전이어야 합니다',
-                        style: TextStyle(fontSize: 12, color: AppTheme.negativeRed),
+                        style: TextStyle(
+                            fontSize: 12, color: AppTheme.negativeRed),
                       ),
                     ],
                   ),
@@ -1431,9 +1585,11 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
                       onPressed: () => Navigator.pop(context),
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: Text('취소', style: TextStyle(color: Colors.grey[600])),
+                      child:
+                          Text('취소', style: TextStyle(color: Colors.grey[600])),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1445,16 +1601,19 @@ class _DateEditDialogState extends ConsumerState<DateEditDialog> {
                         backgroundColor: AppTheme.primaryGreen,
                         disabledBackgroundColor: Colors.grey.shade300,
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         elevation: 0,
                       ),
                       child: _isLoading
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
                             )
-                          : const Text('저장', style: TextStyle(fontWeight: FontWeight.bold)),
+                          : const Text('저장',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],
@@ -1478,7 +1637,8 @@ class _FriendSelectionSheet extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_FriendSelectionSheet> createState() => _FriendSelectionSheetState();
+  ConsumerState<_FriendSelectionSheet> createState() =>
+      _FriendSelectionSheetState();
 }
 
 class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
@@ -1497,10 +1657,7 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
 
     final query = _searchQuery.toLowerCase();
     return friends.where((friend) {
-      final nameMatch = friend.name.toLowerCase().contains(query);
-      final phoneMatch = friend.phone?.contains(query) ?? false;
-      final emailMatch = friend.email?.toLowerCase().contains(query) ?? false;
-      return nameMatch || phoneMatch || emailMatch;
+      return friend.name.toLowerCase().contains(query);
     }).toList();
   }
 
@@ -1548,7 +1705,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                     const SizedBox(width: 8),
                     const Text(
                       '친구에서 추가',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                     const Spacer(),
                     IconButton(
@@ -1561,11 +1719,12 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
 
               // Search field
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: '이름, 전화번호, 이메일로 검색',
+                    hintText: '이름으로 검색',
                     prefixIcon: const Icon(Icons.search, size: 20),
                     isDense: true,
                     border: OutlineInputBorder(
@@ -1576,7 +1735,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                       borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide(color: Colors.grey.shade300),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
                   ),
                   onChanged: (value) => setState(() => _searchQuery = value),
                 ),
@@ -1593,7 +1753,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.people_outline, size: 48, color: Colors.grey[300]),
+                            Icon(Icons.people_outline,
+                                size: 48, color: Colors.grey[300]),
                             const SizedBox(height: 12),
                             Text(
                               '등록된 친구가 없습니다',
@@ -1602,7 +1763,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                             const SizedBox(height: 4),
                             Text(
                               '친구 탭에서 친구를 먼저 추가해주세요',
-                              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey[500]),
                             ),
                           ],
                         ),
@@ -1614,7 +1776,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.search_off, size: 48, color: Colors.grey[300]),
+                            Icon(Icons.search_off,
+                                size: 48, color: Colors.grey[300]),
                             const SizedBox(height: 12),
                             Text(
                               '검색 결과가 없습니다',
@@ -1635,7 +1798,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                       itemCount: filteredFriends.length,
                       itemBuilder: (context, index) {
                         final friend = filteredFriends[index];
-                        final isAlreadyAdded = widget.isFriendAlreadyCompanion(friend);
+                        final isAlreadyAdded =
+                            widget.isFriendAlreadyCompanion(friend);
 
                         return Card(
                           margin: const EdgeInsets.only(bottom: 6),
@@ -1695,17 +1859,7 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                                 ],
                               ],
                             ),
-                            subtitle: friend.phone != null || friend.email != null
-                                ? Text(
-                                    [friend.phone, friend.email]
-                                        .where((e) => e != null)
-                                        .join(' / '),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey[600],
-                                    ),
-                                  )
-                                : null,
+                            subtitle: null,
                             trailing: isAlreadyAdded
                                 ? const Icon(Icons.check, color: Colors.grey)
                                 : const Icon(
@@ -1724,7 +1878,8 @@ class _FriendSelectionSheetState extends ConsumerState<_FriendSelectionSheet> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.error_outline, size: 48, color: Colors.grey[300]),
+                        Icon(Icons.error_outline,
+                            size: 48, color: Colors.grey[300]),
                         const SizedBox(height: 12),
                         Text(
                           '친구 목록을 불러오지 못했어요',

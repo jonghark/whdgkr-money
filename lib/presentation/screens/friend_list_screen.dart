@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:whdgkr/core/theme/app_theme.dart';
+
 import 'package:whdgkr/presentation/providers/friend_provider.dart';
 
 class FriendListScreen extends ConsumerWidget {
@@ -13,7 +14,8 @@ class FriendListScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('친구 관리', style: TextStyle(fontWeight: FontWeight.bold)),
+        title:
+            const Text('친구 관리', style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: friendsAsync.when(
         data: (friends) {
@@ -51,7 +53,8 @@ class FriendListScreen extends ConsumerWidget {
                     label: const Text('친구 추가'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primaryGreen,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 12),
                     ),
                   ),
                 ],
@@ -81,16 +84,6 @@ class FriendListScreen extends ConsumerWidget {
                     friend.name,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (friend.phone != null && friend.phone!.isNotEmpty)
-                        Text('📱 ${friend.phone}'),
-                      if (friend.email != null && friend.email!.isNotEmpty)
-                        Text('✉️ ${friend.email}'),
-                    ],
-                  ),
-                  isThreeLine: friend.email != null && friend.email!.isNotEmpty,
                   trailing: PopupMenuButton<String>(
                     onSelected: (value) async {
                       if (value == 'edit') {
@@ -118,7 +111,8 @@ class FriendListScreen extends ConsumerWidget {
                         );
                         if (confirm == true) {
                           try {
-                            final repository = ref.read(friendRepositoryProvider);
+                            final repository =
+                                ref.read(friendRepositoryProvider);
                             await repository.deleteFriend(friend.id);
                             ref.invalidate(friendsProvider);
                             if (context.mounted) {
@@ -157,9 +151,11 @@ class FriendListScreen extends ConsumerWidget {
                         value: 'delete',
                         child: Row(
                           children: [
-                            Icon(Icons.delete, size: 20, color: AppTheme.negativeRed),
+                            Icon(Icons.delete,
+                                size: 20, color: AppTheme.negativeRed),
                             SizedBox(width: 8),
-                            Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
+                            Text('삭제',
+                                style: TextStyle(color: AppTheme.negativeRed)),
                           ],
                         ),
                       ),

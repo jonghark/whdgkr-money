@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:whdgkr/core/theme/app_theme.dart';
-import 'package:whdgkr/core/utils/phone_formatter.dart';
 import 'package:whdgkr/presentation/providers/friend_provider.dart';
 
 class FriendFormScreen extends ConsumerStatefulWidget {
@@ -18,9 +16,6 @@ class FriendFormScreen extends ConsumerStatefulWidget {
 class _FriendFormScreenState extends ConsumerState<FriendFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _friendIdController = TextEditingController();
   bool _isLoading = false;
   bool _isInitialized = false;
 
@@ -29,9 +24,6 @@ class _FriendFormScreenState extends ConsumerState<FriendFormScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
-    _emailController.dispose();
-    _friendIdController.dispose();
     super.dispose();
   }
 
@@ -41,10 +33,6 @@ class _FriendFormScreenState extends ConsumerState<FriendFormScreen> {
         final repository = ref.read(friendRepositoryProvider);
         final friend = await repository.getFriendById(widget.friendId!);
         _nameController.text = friend.name;
-        // 저장된 숫자를 포맷팅하여 표시
-        _phoneController.text = PhoneNumberFormatter.format(friend.phone);
-        _emailController.text = friend.email ?? '';
-        _friendIdController.text = friend.friendId;
         _isInitialized = true;
       } catch (e) {
         if (mounted) {
@@ -66,13 +54,8 @@ class _FriendFormScreenState extends ConsumerState<FriendFormScreen> {
 
     try {
       final repository = ref.read(friendRepositoryProvider);
-      // 전화번호는 숫자만 저장
-      final phoneNormalized = PhoneNumberFormatter.normalize(_phoneController.text);
       final data = {
         'name': _nameController.text.trim(),
-        'phone': phoneNormalized.isEmpty ? null : phoneNormalized,
-        'email': _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
-        'friendId': _friendIdController.text.trim(),
       };
 
       if (isEditing) {
@@ -170,61 +153,6 @@ class _FriendFormScreenState extends ConsumerState<FriendFormScreen> {
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
                           return '이름을 입력해주세요';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _phoneController,
-                      decoration: const InputDecoration(
-                        labelText: '전화번호',
-                        hintText: '010-1234-5678',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                        helperText: '전화번호는 중복될 수 없습니다',
-                      ),
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9\-]')),
-                        PhoneNumberFormatter(),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _emailController,
-                      decoration: const InputDecoration(
-                        labelText: '이메일',
-                        hintText: 'example@email.com',
-                        prefixIcon: Icon(Icons.email_outlined),
-                      ),
-                      keyboardType: TextInputType.emailAddress,
-                      validator: (value) {
-                        if (value != null && value.isNotEmpty) {
-                          if (!value.contains('@')) {
-                            return '올바른 이메일 형식을 입력해주세요';
-                          }
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _friendIdController,
-                      decoration: const InputDecoration(
-                        labelText: '친구 ID *',
-                        hintText: 'user1 (영문 소문자, 숫자만)',
-                        prefixIcon: Icon(Icons.badge_outlined),
-                        helperText: '친구의 로그인 ID를 입력하세요',
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[a-z0-9]')),
-                      ],
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return '친구 ID를 입력해주세요';
-                        }
-                        if (!RegExp(r'^[a-z0-9]+$').hasMatch(value)) {
-                          return '친구 ID는 영문 소문자와 숫자만 가능합니다';
                         }
                         return null;
                       },

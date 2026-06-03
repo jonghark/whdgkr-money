@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:whdgkr/core/storage/secure_storage.dart';
 import 'package:whdgkr/core/theme/app_theme.dart';
 import 'package:whdgkr/presentation/providers/trip_provider.dart';
 import 'package:whdgkr/presentation/screens/add_expense_screen.dart';
@@ -13,7 +14,8 @@ class EditExpenseScreen extends ConsumerStatefulWidget {
   final int tripId;
   final int expenseId;
 
-  const EditExpenseScreen({super.key, required this.tripId, required this.expenseId});
+  const EditExpenseScreen(
+      {super.key, required this.tripId, required this.expenseId});
 
   @override
   ConsumerState<EditExpenseScreen> createState() => _EditExpenseScreenState();
@@ -45,12 +47,43 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
     super.dispose();
   }
 
+  Future<String?> _showPinDialog(String title) async {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          obscureText: true,
+          maxLength: 4,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '개인 PIN (4자리)',
+            hintText: '1234',
+            counterText: '',
+          ),
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('취소')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('확인'),
+          ),
+        ],
+      ),
+    );
+  }
+
   int _parseAmount(String text) {
     return int.tryParse(text.replaceAll(',', '')) ?? 0;
   }
 
   String _formatAmount(int amount) {
-    return NumberFormat('#,###').format(amount);
+    return NumberFormat('#,##0').format(amount);
   }
 
   /// 직접입력 모드에서 체크박스 변경 시 균등 분배 재계산
@@ -80,7 +113,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         if (p.isOwner == true) {
           ownerId = p.id;
         }
-        if (firstParticipantName == null || p.name.compareTo(firstParticipantName) < 0) {
+        if (firstParticipantName == null ||
+            p.name.compareTo(firstParticipantName) < 0) {
           firstParticipantName = p.name;
           firstParticipantId = p.id;
         }
@@ -95,7 +129,9 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
       if (controller != null) {
         if (entry.value) {
           // 선택된 경우
-          final extra = (entry.key == remainderRecipientId && remainder > 0) ? remainder : 0;
+          final extra = (entry.key == remainderRecipientId && remainder > 0)
+              ? remainder
+              : 0;
           final amount = shareAmount + extra;
           controller.text = _formatAmount(amount);
         } else {
@@ -117,16 +153,27 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
 
     if (selectedShareholderIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('나눌 사람을 한 명 이상 선택해주세요'), backgroundColor: AppTheme.negativeRed),
+        const SnackBar(
+            content: Text('나눌 사람을 한 명 이상 선택해주세요'),
+            backgroundColor: AppTheme.negativeRed),
       );
       return;
+    }
+
+    // PIN 확인
+    String? personalPin = await SecureStorage.getPersonalPin();
+    if (personalPin == null || personalPin.isEmpty) {
+      personalPin = await _showPinDialog('개인 PIN 확인');
+      if (personalPin == null || personalPin.isEmpty) return;
     }
 
     setState(() => _isLoading = true);
 
     try {
       final totalAmount = _parseAmount(_amountController.text);
-      final payments = [{'participantId': _selectedPayerId, 'amount': totalAmount}];
+      final payments = [
+        {'participantId': _selectedPayerId, 'amount': totalAmount}
+      ];
 
       // 나머지 금액을 받을 동행자 결정 (대표 우선, 없으면 이름순 첫 번째)
       int? remainderRecipientId;
@@ -138,7 +185,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
           if (p.isOwner == true) {
             remainderRecipientId = p.id;
           }
-          if (firstParticipantName == null || p.name.compareTo(firstParticipantName) < 0) {
+          if (firstParticipantName == null ||
+              p.name.compareTo(firstParticipantName) < 0) {
             firstParticipantName = p.name;
             firstParticipantId = p.id;
           }
@@ -153,7 +201,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
 
         // 나머지는 대표(또는 이름순 첫 번째)에게 귀속
         shares = selectedShareholderIds.map((id) {
-          final extra = (id == remainderRecipientId && remainder > 0) ? remainder : 0;
+          final extra =
+              (id == remainderRecipientId && remainder > 0) ? remainder : 0;
           return {'participantId': id, 'amount': shareAmount + extra};
         }).toList();
       } else {
@@ -164,12 +213,15 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         }).toList();
 
         // 직접입력 모드일 때 분배 금액 합계 검증
-        final shareSum = shares.fold<int>(0, (sum, s) => sum + (s['amount'] as int));
+        final shareSum =
+            shares.fold<int>(0, (sum, s) => sum + (s['amount'] as int));
         if (shareSum != totalAmount) {
+          if (!mounted) return;
           setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('분배 금액 합계($shareSum원)가 총액($totalAmount원)과 일치하지 않습니다'),
+              content:
+                  Text('분배 금액 합계($shareSum원)가 총액($totalAmount원)과 일치하지 않습니다'),
               backgroundColor: AppTheme.negativeRed,
             ),
           );
@@ -184,6 +236,7 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         'currency': 'KRW',
         'payments': payments,
         'shares': shares,
+        'personalPin': personalPin,
       };
 
       final repository = ref.read(tripRepositoryProvider);
@@ -194,14 +247,18 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('지출이 수정되었습니다'), backgroundColor: AppTheme.positiveGreen),
+          const SnackBar(
+              content: Text('지출이 수정되었습니다'),
+              backgroundColor: AppTheme.positiveGreen),
         );
         context.pop();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('수정 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('수정 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -216,10 +273,13 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         title: const Text('지출 삭제'),
         content: const Text('이 지출을 삭제하시겠습니까?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('취소')),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
+            child:
+                const Text('삭제', style: TextStyle(color: AppTheme.negativeRed)),
           ),
         ],
       ),
@@ -227,25 +287,37 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
 
     if (confirmed != true) return;
 
+    // PIN 확인
+    String? personalPin = await SecureStorage.getPersonalPin();
+    if (personalPin == null || personalPin.isEmpty) {
+      personalPin = await _showPinDialog('개인 PIN 확인');
+      if (personalPin == null || personalPin.isEmpty) return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
       final repository = ref.read(tripRepositoryProvider);
-      await repository.deleteExpense(widget.expenseId);
+      await repository.deleteExpense(widget.expenseId,
+          personalPin: personalPin);
 
       ref.invalidate(tripDetailProvider(widget.tripId));
       ref.invalidate(settlementProvider(widget.tripId));
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('지출이 삭제되었습니다'), backgroundColor: AppTheme.positiveGreen),
+          const SnackBar(
+              content: Text('지출이 삭제되었습니다'),
+              backgroundColor: AppTheme.positiveGreen),
         );
         context.pop();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('삭제 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('삭제 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -278,12 +350,14 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
         actions: [
           if (isViewMode)
             IconButton(
-              icon: const Icon(Icons.edit_outlined, color: AppTheme.primaryGreen),
+              icon:
+                  const Icon(Icons.edit_outlined, color: AppTheme.primaryGreen),
               onPressed: () => setState(() => _viewMode = ExpenseViewMode.edit),
             )
           else
             IconButton(
-              icon: const Icon(Icons.delete_outline, color: AppTheme.negativeRed),
+              icon:
+                  const Icon(Icons.delete_outline, color: AppTheme.negativeRed),
               onPressed: _isLoading ? null : _deleteExpense,
             ),
         ],
@@ -301,7 +375,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
             }
 
             // 기존 지출 데이터 로드
-            final expense = trip.expenses.firstWhere((e) => e.id == widget.expenseId);
+            final expense =
+                trip.expenses.firstWhere((e) => e.id == widget.expenseId);
             _titleController.text = expense.title;
             _amountController.text = _formatAmount(expense.totalAmount);
             _expenseDate = expense.occurredAt;
@@ -312,7 +387,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
 
             for (var share in expense.shares) {
               _selectedShareholders[share.participantId] = true;
-              _customShareControllers[share.participantId]?.text = _formatAmount(share.amount);
+              _customShareControllers[share.participantId]?.text =
+                  _formatAmount(share.amount);
             }
 
             _isInitialized = true;
@@ -333,28 +409,47 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                           children: [
                             Container(
                               padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(color: AppTheme.lightGreen, borderRadius: BorderRadius.circular(8)),
-                              child: const Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
+                              decoration: BoxDecoration(
+                                  color: AppTheme.lightGreen,
+                                  borderRadius: BorderRadius.circular(8)),
+                              child: const Icon(Icons.receipt_long,
+                                  color: AppTheme.primaryGreen),
                             ),
                             const SizedBox(width: 12),
-                            const Text('지출 정보', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('지출 정보',
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
                           controller: _titleController,
-                          decoration: const InputDecoration(labelText: '설명', hintText: '예: 저녁 식사', prefixIcon: Icon(Icons.edit)),
-                          validator: (value) => (value == null || value.isEmpty) ? '설명을 입력해주세요' : null,
+                          decoration: const InputDecoration(
+                              labelText: '설명',
+                              hintText: '예: 저녁 식사',
+                              prefixIcon: Icon(Icons.edit)),
+                          validator: (value) => (value == null || value.isEmpty)
+                              ? '설명을 입력해주세요'
+                              : null,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
                           controller: _amountController,
-                          decoration: const InputDecoration(labelText: '금액', hintText: '0', prefixIcon: Icon(Icons.payments), suffixText: '원'),
+                          decoration: const InputDecoration(
+                              labelText: '금액',
+                              hintText: '0',
+                              prefixIcon: Icon(Icons.payments),
+                              suffixText: '원'),
                           keyboardType: TextInputType.number,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly, ThousandsSeparatorInputFormatter()],
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            ThousandsSeparatorInputFormatter()
+                          ],
                           validator: (value) {
-                            if (value == null || value.isEmpty) return '금액을 입력해주세요';
-                            if (_parseAmount(value) <= 0) return '0보다 큰 금액을 입력해주세요';
+                            if (value == null || value.isEmpty)
+                              return '금액을 입력해주세요';
+                            if (_parseAmount(value) <= 0)
+                              return '0보다 큰 금액을 입력해주세요';
                             return null;
                           },
                         ),
@@ -367,11 +462,16 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                               firstDate: trip.startDate,
                               lastDate: trip.endDate,
                             );
-                            if (date != null) setState(() => _expenseDate = date);
+                            if (date != null)
+                              setState(() => _expenseDate = date);
                           },
                           child: InputDecorator(
-                            decoration: const InputDecoration(labelText: '날짜', prefixIcon: Icon(Icons.calendar_today)),
-                            child: Text(_expenseDate != null ? _dateFormat.format(_expenseDate!) : '날짜 선택'),
+                            decoration: const InputDecoration(
+                                labelText: '날짜',
+                                prefixIcon: Icon(Icons.calendar_today)),
+                            child: Text(_expenseDate != null
+                                ? _dateFormat.format(_expenseDate!)
+                                : '날짜 선택'),
                           ),
                         ),
                       ],
@@ -379,7 +479,6 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -390,11 +489,16 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                           children: [
                             Container(
                               padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(color: AppTheme.lightGreen, borderRadius: BorderRadius.circular(8)),
-                              child: const Icon(Icons.account_balance_wallet, color: AppTheme.primaryGreen),
+                              decoration: BoxDecoration(
+                                  color: AppTheme.lightGreen,
+                                  borderRadius: BorderRadius.circular(8)),
+                              child: const Icon(Icons.account_balance_wallet,
+                                  color: AppTheme.primaryGreen),
                             ),
                             const SizedBox(width: 12),
-                            const Text('누가 결제했나요?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('누가 결제했나요?',
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const SizedBox(height: 16),
@@ -404,7 +508,8 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                             value: participant.id,
                             groupValue: _selectedPayerId,
                             activeColor: AppTheme.primaryGreen,
-                            onChanged: (value) => setState(() => _selectedPayerId = value),
+                            onChanged: (value) =>
+                                setState(() => _selectedPayerId = value),
                           );
                         }),
                       ],
@@ -412,7 +517,6 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -423,18 +527,29 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                           children: [
                             Container(
                               padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(color: AppTheme.lightGreen, borderRadius: BorderRadius.circular(8)),
-                              child: const Icon(Icons.pie_chart, color: AppTheme.primaryGreen),
+                              decoration: BoxDecoration(
+                                  color: AppTheme.lightGreen,
+                                  borderRadius: BorderRadius.circular(8)),
+                              child: const Icon(Icons.pie_chart,
+                                  color: AppTheme.primaryGreen),
                             ),
                             const SizedBox(width: 12),
-                            const Text('누구와 나눌까요?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('누구와 나눌까요?',
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const SizedBox(height: 16),
                         SegmentedButton<String>(
                           segments: const [
-                            ButtonSegment(value: 'equal', label: Text('균등'), icon: Icon(Icons.people)),
-                            ButtonSegment(value: 'custom', label: Text('직접 입력'), icon: Icon(Icons.tune)),
+                            ButtonSegment(
+                                value: 'equal',
+                                label: Text('균등'),
+                                icon: Icon(Icons.people)),
+                            ButtonSegment(
+                                value: 'custom',
+                                label: Text('직접 입력'),
+                                icon: Icon(Icons.tune)),
                           ],
                           selected: {_settleType},
                           onSelectionChanged: (Set<String> selection) {
@@ -454,16 +569,25 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                             subtitle: _settleType == 'equal'
                                 ? null
                                 : TextField(
-                                    controller: _customShareControllers[participant.id],
-                                    decoration: const InputDecoration(hintText: '금액', isDense: true, suffixText: '원'),
+                                    controller:
+                                        _customShareControllers[participant.id],
+                                    decoration: const InputDecoration(
+                                        hintText: '금액',
+                                        isDense: true,
+                                        suffixText: '원'),
                                     keyboardType: TextInputType.number,
-                                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, ThousandsSeparatorInputFormatter()],
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      ThousandsSeparatorInputFormatter()
+                                    ],
                                   ),
-                            value: _selectedShareholders[participant.id] ?? false,
+                            value:
+                                _selectedShareholders[participant.id] ?? false,
                             activeColor: AppTheme.primaryGreen,
                             onChanged: (value) {
                               setState(() {
-                                _selectedShareholders[participant.id] = value ?? false;
+                                _selectedShareholders[participant.id] =
+                                    value ?? false;
                                 // 직접입력 모드에서 체크 변경 시 균등 분배 재계산
                                 if (_settleType == 'custom') {
                                   _recalculateCustomShares(activeParticipants);
@@ -477,18 +601,26 @@ class _EditExpenseScreenState extends ConsumerState<EditExpenseScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-
                 SizedBox(
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: _isLoading ? null : () => _updateExpense(activeParticipants),
+                    onPressed: _isLoading
+                        ? null
+                        : () => _updateExpense(activeParticipants),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.accentOrange,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                     child: _isLoading
-                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text('수정 저장', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2))
+                        : const Text('수정 저장',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],

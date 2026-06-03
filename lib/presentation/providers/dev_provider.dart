@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:whdgkr/core/network/api_client.dart';
 import 'package:whdgkr/data/repositories/dev_repository.dart';
 import 'package:whdgkr/presentation/providers/trip_provider.dart';
 

@@ -9,7 +9,8 @@ import 'package:whdgkr/presentation/providers/trip_provider.dart';
 // 3자리 콤마 포매터
 class ThousandsSeparatorInputFormatter extends TextInputFormatter {
   @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
     if (newValue.text.isEmpty) return newValue;
 
     final digitsOnly = newValue.text.replaceAll(',', '');
@@ -18,7 +19,7 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
     final number = int.tryParse(digitsOnly);
     if (number == null) return oldValue;
 
-    final formatted = NumberFormat('#,###').format(number);
+    final formatted = NumberFormat('#,##0').format(number);
     return TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),
@@ -91,7 +92,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         if (p.isOwner == true) {
           ownerId = p.id;
         }
-        if (firstParticipantName == null || p.name.compareTo(firstParticipantName) < 0) {
+        if (firstParticipantName == null ||
+            p.name.compareTo(firstParticipantName) < 0) {
           firstParticipantName = p.name;
           firstParticipantId = p.id;
         }
@@ -106,9 +108,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       if (controller != null) {
         if (entry.value) {
           // 선택된 경우
-          final extra = (entry.key == remainderRecipientId && remainder > 0) ? remainder : 0;
+          final extra = (entry.key == remainderRecipientId && remainder > 0)
+              ? remainder
+              : 0;
           final amount = shareAmount + extra;
-          controller.text = NumberFormat('#,###').format(amount);
+          controller.text = NumberFormat('#,##0').format(amount);
         } else {
           // 선택 해제된 경우 0으로
           controller.text = '';
@@ -122,7 +126,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
     if (_selectedPayerId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('결제자를 선택해주세요'), backgroundColor: AppTheme.negativeRed),
+        const SnackBar(
+            content: Text('결제자를 선택해주세요'),
+            backgroundColor: AppTheme.negativeRed),
       );
       return;
     }
@@ -134,14 +140,17 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
     if (selectedShareholderIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('나눌 사람을 한 명 이상 선택해주세요'), backgroundColor: AppTheme.negativeRed),
+        const SnackBar(
+            content: Text('나눌 사람을 한 명 이상 선택해주세요'),
+            backgroundColor: AppTheme.negativeRed),
       );
       return;
     }
 
     if (_expenseDate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('날짜를 선택해주세요'), backgroundColor: AppTheme.negativeRed),
+        const SnackBar(
+            content: Text('날짜를 선택해주세요'), backgroundColor: AppTheme.negativeRed),
       );
       return;
     }
@@ -166,7 +175,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
           if (p.isOwner == true) {
             remainderRecipientId = p.id;
           }
-          if (firstParticipantName == null || p.name.compareTo(firstParticipantName) < 0) {
+          if (firstParticipantName == null ||
+              p.name.compareTo(firstParticipantName) < 0) {
             firstParticipantName = p.name;
             firstParticipantId = p.id;
           }
@@ -182,7 +192,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
         // 나머지는 대표(또는 이름순 첫 번째)에게 귀속
         shares = selectedShareholderIds.map((id) {
-          final extra = (id == remainderRecipientId && remainder > 0) ? remainder : 0;
+          final extra =
+              (id == remainderRecipientId && remainder > 0) ? remainder : 0;
           return {'participantId': id, 'amount': shareAmount + extra};
         }).toList();
       } else {
@@ -193,12 +204,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         }).toList();
 
         // 직접입력 모드일 때 분배 금액 합계 검증
-        final shareSum = shares.fold<int>(0, (sum, s) => sum + (s['amount'] as int));
+        final shareSum =
+            shares.fold<int>(0, (sum, s) => sum + (s['amount'] as int));
         if (shareSum != totalAmount) {
           setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('분배 금액 합계($shareSum원)가 총액($totalAmount원)과 일치하지 않습니다'),
+              content:
+                  Text('분배 금액 합계($shareSum원)가 총액($totalAmount원)과 일치하지 않습니다'),
               backgroundColor: AppTheme.negativeRed,
             ),
           );
@@ -225,14 +238,18 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('지출이 추가되었습니다!'), backgroundColor: AppTheme.positiveGreen),
+          const SnackBar(
+              content: Text('지출이 추가되었습니다!'),
+              backgroundColor: AppTheme.positiveGreen),
         );
         context.pop();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('저장 실패: $e'), backgroundColor: AppTheme.negativeRed),
+          SnackBar(
+              content: Text('저장 실패: $e'),
+              backgroundColor: AppTheme.negativeRed),
         );
       }
     } finally {
@@ -246,7 +263,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('지출 추가', style: TextStyle(fontWeight: FontWeight.bold)),
+        title:
+            const Text('지출 추가', style: TextStyle(fontWeight: FontWeight.bold)),
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => context.pop(),
@@ -286,10 +304,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                 color: AppTheme.lightGreen,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
+                              child: const Icon(Icons.receipt_long,
+                                  color: AppTheme.primaryGreen),
                             ),
                             const SizedBox(width: 12),
-                            const Text('지출 정보', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('지출 정보',
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const SizedBox(height: 16),
@@ -300,7 +321,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             hintText: '예: 저녁 식사',
                             prefixIcon: Icon(Icons.edit),
                           ),
-                          validator: (value) => (value == null || value.isEmpty) ? '설명을 입력해주세요' : null,
+                          validator: (value) => (value == null || value.isEmpty)
+                              ? '설명을 입력해주세요'
+                              : null,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
@@ -317,8 +340,10 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             ThousandsSeparatorInputFormatter(),
                           ],
                           validator: (value) {
-                            if (value == null || value.isEmpty) return '금액을 입력해주세요';
-                            if (_parseAmount(value) <= 0) return '0보다 큰 금액을 입력해주세요';
+                            if (value == null || value.isEmpty)
+                              return '금액을 입력해주세요';
+                            if (_parseAmount(value) <= 0)
+                              return '0보다 큰 금액을 입력해주세요';
                             return null;
                           },
                         ),
@@ -330,12 +355,18 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             prefixIcon: Icon(Icons.category),
                           ),
                           items: const [
-                            DropdownMenuItem(value: 'FOOD', child: Text('🍴 식비')),
-                            DropdownMenuItem(value: 'ACCOMMODATION', child: Text('🏨 숙박')),
-                            DropdownMenuItem(value: 'TRANSPORTATION', child: Text('🚗 교통')),
-                            DropdownMenuItem(value: 'ENTERTAINMENT', child: Text('🎭 관광')),
-                            DropdownMenuItem(value: 'SHOPPING', child: Text('🛍️ 쇼핑')),
-                            DropdownMenuItem(value: 'OTHER', child: Text('📝 기타')),
+                            DropdownMenuItem(
+                                value: 'FOOD', child: Text('🍴 식비')),
+                            DropdownMenuItem(
+                                value: 'ACCOMMODATION', child: Text('🏨 숙박')),
+                            DropdownMenuItem(
+                                value: 'TRANSPORTATION', child: Text('🚗 교통')),
+                            DropdownMenuItem(
+                                value: 'ENTERTAINMENT', child: Text('🎭 관광')),
+                            DropdownMenuItem(
+                                value: 'SHOPPING', child: Text('🛍️ 쇼핑')),
+                            DropdownMenuItem(
+                                value: 'OTHER', child: Text('📝 기타')),
                           ],
                           onChanged: (value) {
                             if (value != null) {
@@ -361,7 +392,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                               labelText: '날짜',
                               prefixIcon: Icon(Icons.calendar_today),
                             ),
-                            child: Text(_expenseDate != null ? _dateFormat.format(_expenseDate!) : '날짜 선택'),
+                            child: Text(_expenseDate != null
+                                ? _dateFormat.format(_expenseDate!)
+                                : '날짜 선택'),
                           ),
                         ),
                       ],
@@ -385,10 +418,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                 color: AppTheme.lightGreen,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(Icons.account_balance_wallet, color: AppTheme.primaryGreen),
+                              child: const Icon(Icons.account_balance_wallet,
+                                  color: AppTheme.primaryGreen),
                             ),
                             const SizedBox(width: 12),
-                            const Text('누가 결제했나요?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('누가 결제했나요?',
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const SizedBox(height: 16),
@@ -398,7 +434,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             value: participant.id,
                             groupValue: _selectedPayerId,
                             activeColor: AppTheme.primaryGreen,
-                            onChanged: (value) => setState(() => _selectedPayerId = value),
+                            onChanged: (value) =>
+                                setState(() => _selectedPayerId = value),
                           );
                         }),
                       ],
@@ -422,17 +459,26 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                 color: AppTheme.lightGreen,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Icon(Icons.pie_chart, color: AppTheme.primaryGreen),
+                              child: const Icon(Icons.pie_chart,
+                                  color: AppTheme.primaryGreen),
                             ),
                             const SizedBox(width: 12),
-                            const Text('누구와 나눌까요?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text('누구와 나눌까요?',
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                           ],
                         ),
                         const SizedBox(height: 16),
                         SegmentedButton<String>(
                           segments: const [
-                            ButtonSegment(value: 'equal', label: Text('균등'), icon: Icon(Icons.people)),
-                            ButtonSegment(value: 'custom', label: Text('직접 입력'), icon: Icon(Icons.tune)),
+                            ButtonSegment(
+                                value: 'equal',
+                                label: Text('균등'),
+                                icon: Icon(Icons.people)),
+                            ButtonSegment(
+                                value: 'custom',
+                                label: Text('직접 입력'),
+                                icon: Icon(Icons.tune)),
                           ],
                           selected: {_settleType},
                           onSelectionChanged: (Set<String> selection) {
@@ -463,7 +509,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                               label: const Text('균등 분할'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppTheme.primaryGreen,
-                                side: const BorderSide(color: AppTheme.primaryGreen),
+                                side: const BorderSide(
+                                    color: AppTheme.primaryGreen),
                               ),
                             ),
                           ),
@@ -473,7 +520,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             subtitle: _settleType == 'equal'
                                 ? null
                                 : TextField(
-                                    controller: _customShareControllers[participant.id],
+                                    controller:
+                                        _customShareControllers[participant.id],
                                     decoration: const InputDecoration(
                                       hintText: '금액',
                                       isDense: true,
@@ -485,11 +533,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                       ThousandsSeparatorInputFormatter(),
                                     ],
                                   ),
-                            value: _selectedShareholders[participant.id] ?? false,
+                            value:
+                                _selectedShareholders[participant.id] ?? false,
                             activeColor: AppTheme.primaryGreen,
                             onChanged: (value) {
                               setState(() {
-                                _selectedShareholders[participant.id] = value ?? false;
+                                _selectedShareholders[participant.id] =
+                                    value ?? false;
                                 // 직접입력 모드에서 체크 변경 시 균등 분배 재계산
                                 if (_settleType == 'custom') {
                                   _recalculateCustomShares(activeParticipants);
@@ -508,18 +558,24 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 SizedBox(
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: _isLoading ? null : () => _saveExpense(activeParticipants),
+                    onPressed: _isLoading
+                        ? null
+                        : () => _saveExpense(activeParticipants),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.accentOrange,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                     child: _isLoading
                         ? const SizedBox(
                             width: 24,
                             height: 24,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2),
                           )
-                        : const Text('지출 저장', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        : const Text('지출 저장',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],

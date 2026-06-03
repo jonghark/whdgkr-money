@@ -2,6 +2,36 @@
 
 TripSplite 앱의 Flutter 프론트엔드
 
+## Codex 인수인계 메모
+
+이 저장소는 Claude로 진행하던 TripSplite 프론트엔드 작업을 Codex가 이어받기 위한 기준 문서다.
+기존 작업 프로세스와 Changelog는 유지하며, 새 작업 전에는 이 문서와 현재 Git 상태를 먼저 확인한다.
+
+### 현재 개발 방향
+- 기존 회원가입/로그인 중심 앱에서 Room 기반 공유 정산 앱으로 전환 중
+- 앱 시작 화면은 여행 목록이 아니라 `RoomHomeScreen`
+- Room 생성/입장 후 `tripId`를 통해 기존 여행 상세, 지출, 정산 화면으로 연결
+- 기존 Member/Auth 관련 화면과 코드가 일부 남아 있으므로 새 기능은 Room 흐름을 우선 기준으로 판단
+
+### 현재 주요 라우팅
+| Path | 화면 | 용도 |
+|------|------|------|
+| `/` | `RoomHomeScreen` | 홈, 방 만들기/입장 진입 |
+| `/create-room` | `CreateRoomScreen` | 새 방 생성 |
+| `/join-room` | `JoinRoomScreen` | 기존 방 입장 |
+| `/room/:roomCode` | `RoomDetailScreen` | 방 상세, 지출/정산 진입 |
+| `/trip/:id` | `TripDetailScreen` | 방에 연결된 여행 상세/지출 관리 |
+| `/trip/:id/settlement` | `SettlementScreen` | 정산 결과 |
+| `/trip/:id/statistics` | `StatisticsScreen` | 통계 |
+| `/admin` | `AdminScreen` | 마스터 코드 기반 관리자 화면 |
+| `/friends` | `FriendListScreen` | 전역 친구 목록 |
+
+### 작업 전 주의사항
+- Room 전환 작업은 로컬 미커밋 변경분에 포함되어 있을 수 있다.
+- `git reset`, `git checkout --`, 강제 되돌리기 금지.
+- 변경 전 `git status`로 현재 변경분을 확인하고, 기존 미커밋 변경은 보존한다.
+- 문서는 별도 README/CHANGELOG를 만들지 않고 이 `CLAUDE.md`에 누적한다.
+
 ## 기술 스택
 - Flutter
 - Riverpod (상태 관리)
@@ -189,3 +219,178 @@ whdgkr-front/
   - 앱 실행 여부 확인 → AppleScript activate 시도 → 실패 시 프로세스 종료
   - 원인 진단: already_running, crash_exit, launchservices_cache, focus_permission
   - `[LAUNCH_DIAG] running=true/false pid=xxx` 형식 로그
+
+---
+
+### 2026-02-07
+
+#### 🔄 주요 아키텍처 변경: Room 기반 시스템으로 전환
+
+**Member 기반 인증 시스템 → Room 기반 시스템 (회원가입/로그인 제거)**
+
+##### Backend 변경사항
+
+**새로운 Entity 및 핵심 로직**
+- `Room` 엔티티 추가
+  - roomCode: 6자리 영숫자 (O/0, I/l/1 제외, 대소문자 구분 없음)
+  - entryPin: 6자리 숫자 (친구들과 공유)
+  - closePin: 6자리 숫자 (방장 전용, 조기 종료용)
+  - expiryDays: 1/3/7/14/30일 (생성 시 선택, 연장만 가능)
+  - status: ACTIVE, CLOSED, EXPIRED
+  - failedAttempts, lockedUntil: PIN 보안 (5회 실패 시 30분 잠금)
+
+**Room 관리 기능**
+- RoomCodeGenerator: 충돌 방지 코드 생성 유틸
+- RoomService: 방 생성/인증/연장/종료 로직
+- RoomController: `/api/rooms` REST API
+  - POST `/rooms`: 방 생성 (title, entryPin, closePin, expiryDays)
+  - POST `/rooms/auth`: 방 입장 인증 (roomCode, pin, nickname?)
+  - GET `/rooms/{roomCode}`: 방 정보 조회
+  - PATCH `/rooms/{roomCode}/extend`: 만료일 연장 (단축 불가)
+  - POST `/rooms/{roomCode}/close`: 방 조기 종료 (closePin 필요)
+
+**JWT 토큰 시스템 수정**
+- room 타입 토큰 추가: `{type: "room", roomId, roomCode, nickname?, exp}`
+- 방 만료일에 맞춰 토큰 만료 설정
+- JwtAuthenticationFilter: room 타입 토큰 처리 추가
+
+**자동 만료 스케줄러**
+- RoomCleanupScheduler: 매일 자정 실행
+- ACTIVE 상태 중 expiresAt 지난 방 자동 EXPIRED 처리
+
+**Entity 관계 변경**
+- Participant: user/friend 필드 제거 → room 필드 추가
+- 방 생성 시 creator Participant 자동 생성
+
+##### Frontend 변경사항
+
+**새로운 화면 및 플로우**
+- `RoomHomeScreen`: 앱 시작 화면
+  - "새 방 만들기" / "방 입장하기" 선택
+  - 사용 방법 안내
+- `CreateRoomScreen`: 방 생성 화면
+  - 방 제목, 입장 PIN, 종료 PIN, 닉네임(선택), 만료 기간 입력
+  - 생성 성공 시 entryInfo(친구 공유용) 및 closePin(방장 보관용) 표시
+  - ⚠️ 종료 PIN 분실 경고
+- `JoinRoomScreen`: 방 입장 화면
+  - 방 코드(6자리), PIN(6자리), 닉네임(선택) 입력
+  - 인증 실패/방 잠김 에러 처리
+
+**데이터 모델 및 Repository**
+- `Room` 모델: roomId, title, roomCode, status, daysRemaining, isActive, isExpired, isClosed
+  - `daysRemainingText`: "D-N", "오늘 만료", "종료됨" 등 표시
+- `RoomCreateRequest/Response`, `RoomAuthRequest/Response`
+- `RoomRepository`: createRoom, authenticateRoom, getRoomByCode, extendExpiresAt, closeRoom
+- `RoomProvider`: roomRepositoryProvider, currentRoomProvider, currentRoomCodeProvider
+
+**라우팅 변경**
+- `/create-room`: 방 생성 화면
+- `/join-room`: 방 입장 화면
+- `/room/:roomCode`: 방 상세 화면 (TODO: 구현 예정)
+- 인증 리다이렉트 로직 제거
+- 홈 화면: TripListScreen → RoomHomeScreen
+- 하단 네비게이션: "트립" → "홈"
+
+**UI/UX 변경**
+- 로그아웃 메뉴 제거
+- 회원 정보 표시 제거
+- 앱 시작 시 인증 체크 제거
+
+##### 마이그레이션 상태
+- ⚠️ Flyway V14 마이그레이션 임시 비활성화 (스키마 변경 작업 필요)
+- Backend API 테스트 완료 (방 생성/인증 정상 동작)
+- Frontend 기본 플로우 구현 완료
+- 기존 Trip 관련 화면들 Room 컨텍스트로 전환 작업 예정
+
+---
+
+### 2026-02-07 (추가 업데이트)
+
+#### Room-Trip 통합 완료
+
+**Backend 변경사항**
+- Room 엔티티에 Trip 참조 추가 (`@ManyToOne` 관계)
+  - Room 생성 시 자동으로 Trip 생성
+  - Trip 생성 → Room 생성 → Participant 추가 (Room, Trip 모두 연결)
+  - RoomCreateResponse, RoomResponse에 tripId 필드 추가
+- Friend 시스템 Member 의존성 제거
+  - `ownerMember`, `friendMember`, `friendId`, `matchedYn` 필드 제거
+  - 전역 친구 목록으로 변경 (모든 방에서 공유 가능)
+  - FriendRepository: Member 관련 쿼리 메서드 제거
+  - FriendService: Member 파라미터 제거, 단순화
+  - FriendController: 인증 불필요 (@AuthenticationPrincipal 제거)
+  - Friend API 공개 (SecurityConfig에서 permitAll)
+
+**Frontend 변경사항**
+- RoomDetailScreen 구현 완료
+  - 방 정보 표시 (코드, 상태, 만료일, 참여자 수)
+  - 기존 Trip 기능 연결
+    - 지출 관리 → `/trip/{tripId}`
+    - 정산하기 → `/trip/{tripId}/settlement`
+    - 통계 보기 → `/trip/{tripId}/statistics` (준비 중)
+  - 방 설정 (만료일 연장, 방 종료)
+- CreateRoomScreen 개선
+  - 만료일 선택: 1/3/7/14/30일 + "기타" 옵션 추가
+  - "기타" 선택 시 1-365일 직접 입력 가능
+  - 방 생성 후 자동 인증 및 토큰 저장
+  - 에러 메시지 복사 가능하도록 AlertDialog + SelectableText 사용
+- JoinRoomScreen 개선
+  - 방 입장 후 자동 토큰 저장
+  - 에러 메시지 복사 가능
+
+**UX 개선**
+- 에러 메시지 UX 개선
+  - SnackBar → AlertDialog로 변경
+  - SelectableText 사용으로 에러 내용 복사 가능
+  - 디버깅 및 사용자 지원 용이
+
+**테스트 데이터**
+- 더미 친구 3명 추가 (철수, 영희, 영수)
+  - 친구 목록에서 동행자 추가 기능 테스트용
+
+**기술 변경**
+- Hibernate ddl-auto: update 모드 사용 (Flyway 비활성화)
+- 스키마 변경 자동 적용 (개발 편의성)
+
+---
+
+### 2026-02-08
+
+#### 개인 PIN 시스템 및 동행자 구조 개편
+
+**Backend (Flyway V15 마이그레이션)**
+- `participants.phone`, `participants.email` 컬럼 제거
+- `participants.personal_pin_hash` VARCHAR(255) 추가
+- `expenses.creator_participant_id` FK 추가 (지출 생성자 추적)
+
+**동행자 (Participant)**
+- phone/email 필드 완전 제거
+- personalPinHash: BCrypt 해시, 방 입장 시 설정
+- find-or-create 패턴: 동일 닉네임+PIN이면 재사용
+
+**방 입장 (RoomAuth)**
+- `personalPin`: 4자리 숫자 추가 (본인 지출 수정/삭제 시 사용)
+- 방장의 personalPin = closePin (별도 PIN 불필요)
+- JWT에 `participantId` claim 추가
+
+**지출 소유권 검증**
+- 지출 생성 시 creatorParticipantId 저장 (JWT에서 추출)
+- 지출 수정/삭제 시 personalPin으로 소유권 확인
+- 레거시 지출(creatorParticipant null)은 PIN 검증 스킵
+
+**시스템 마스터 코드**
+- GET `/api/admin/rooms` - X-Master-Code 헤더로 인증
+- 모든 방 목록 조회 (roomId, title, roomCode, status, participantCount 등)
+- master-code: `application.yml` `admin.master-code`에 설정
+
+**Frontend**
+- `SecureStorage`: participantId, personalPin 저장/조회 추가
+- `JoinRoomScreen`: 개인 PIN(4자리) 입력 필드 추가
+- `CreateRoomScreen`: closePin을 personalPin으로 자동 사용
+- `EditExpenseScreen`: 수정/삭제 전 개인 PIN 확인 다이얼로그
+- `trip_detail_screen.dart`: 지출 삭제 전 개인 PIN 확인
+- 동행자 폼에서 phone/email 입력 필드 완전 제거
+- 친구 검색을 이름 전용으로 변경
+- `AdminScreen`: 마스터 코드 입력 → 전체 방 목록 조회 (`/admin` 라우트)
+- `AdminRoom` 모델: room.dart에 추가
+- `RoomRepository.getAdminRooms()`: X-Master-Code 헤더 포함 API 호출

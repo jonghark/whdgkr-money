@@ -62,16 +62,12 @@ class Trip {
 class Participant {
   final int id;
   final String name;
-  final String? phone;
-  final String? email;
   final bool isOwner;
   final String deleteYn;
 
   Participant({
     required this.id,
     required this.name,
-    this.phone,
-    this.email,
     this.isOwner = false,
     this.deleteYn = 'N',
   });
@@ -80,8 +76,6 @@ class Participant {
     return Participant(
       id: json['id'],
       name: json['name'],
-      phone: json['phone'],
-      email: json['email'],
       isOwner: json['isOwner'] ?? false,
       deleteYn: json['deleteYn'] ?? 'N',
     );
@@ -92,8 +86,6 @@ class Participant {
   Map<String, dynamic> toJson() {
     return {
       'name': name,
-      'phone': phone,
-      'email': email,
       'isOwner': isOwner,
     };
   }

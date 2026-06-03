@@ -81,8 +81,10 @@ class TripRepository {
 
   Future<Trip> updateTrip(int tripId, Map<String, dynamic> tripData) async {
     try {
-      debugPrint('[TripRepository.updateTrip] API call: tripId=$tripId, data=$tripData');
-      final response = await _apiClient.dio.patch('/trips/$tripId', data: tripData);
+      debugPrint(
+          '[TripRepository.updateTrip] API call: tripId=$tripId, data=$tripData');
+      final response =
+          await _apiClient.dio.patch('/trips/$tripId', data: tripData);
       debugPrint('[TripRepository.updateTrip] Success: ${response.data}');
       return Trip.fromJson(response.data);
     } catch (e, stackTrace) {
@@ -91,10 +93,13 @@ class TripRepository {
     }
   }
 
-  Future<Participant> addParticipant(int tripId, Map<String, dynamic> participantData) async {
+  Future<Participant> addParticipant(
+      int tripId, Map<String, dynamic> participantData) async {
     try {
-      debugPrint('[TripRepository.addParticipant] API call: tripId=$tripId, data=$participantData');
-      final response = await _apiClient.dio.post('/trips/$tripId/participants', data: participantData);
+      debugPrint(
+          '[TripRepository.addParticipant] API call: tripId=$tripId, data=$participantData');
+      final response = await _apiClient.dio
+          .post('/trips/$tripId/participants', data: participantData);
       debugPrint('[TripRepository.addParticipant] Success: ${response.data}');
       return Participant.fromJson(response.data);
     } catch (e, stackTrace) {
@@ -105,7 +110,8 @@ class TripRepository {
 
   Future<void> deleteParticipant(int tripId, int participantId) async {
     try {
-      debugPrint('[TripRepository.deleteParticipant] API call: tripId=$tripId, participantId=$participantId');
+      debugPrint(
+          '[TripRepository.deleteParticipant] API call: tripId=$tripId, participantId=$participantId');
       await _apiClient.dio.delete('/trips/$tripId/participants/$participantId');
       debugPrint('[TripRepository.deleteParticipant] Success');
     } catch (e, stackTrace) {
@@ -114,10 +120,13 @@ class TripRepository {
     }
   }
 
-  Future<Expense> createExpense(int tripId, Map<String, dynamic> expenseData) async {
+  Future<Expense> createExpense(
+      int tripId, Map<String, dynamic> expenseData) async {
     try {
-      debugPrint('[TripRepository.createExpense] API call: tripId=$tripId, data=$expenseData');
-      final response = await _apiClient.dio.post('/trips/$tripId/expenses', data: expenseData);
+      debugPrint(
+          '[TripRepository.createExpense] API call: tripId=$tripId, data=$expenseData');
+      final response = await _apiClient.dio
+          .post('/trips/$tripId/expenses', data: expenseData);
       debugPrint('[TripRepository.createExpense] Success: ${response.data}');
       return Expense.fromJson(response.data);
     } catch (e, stackTrace) {
@@ -126,10 +135,13 @@ class TripRepository {
     }
   }
 
-  Future<Settlement> getSettlement(int tripId, {String scope = 'UNSETTLED'}) async {
+  Future<Settlement> getSettlement(int tripId,
+      {String scope = 'UNSETTLED'}) async {
     try {
-      debugPrint('[TripRepository.getSettlement] API call: tripId=$tripId, scope=$scope');
-      final response = await _apiClient.dio.get('/trips/$tripId/settlement', queryParameters: {'scope': scope});
+      debugPrint(
+          '[TripRepository.getSettlement] API call: tripId=$tripId, scope=$scope');
+      final response = await _apiClient.dio
+          .get('/trips/$tripId/settlement', queryParameters: {'scope': scope});
       debugPrint('[TripRepository.getSettlement] Success: ${response.data}');
       return Settlement.fromJson(response.data);
     } catch (e, stackTrace) {
@@ -138,10 +150,14 @@ class TripRepository {
     }
   }
 
-  Future<void> deleteExpense(int expenseId) async {
+  Future<void> deleteExpense(int expenseId, {String? personalPin}) async {
     try {
-      debugPrint('[TripRepository.deleteExpense] API call: expenseId=$expenseId');
-      await _apiClient.dio.delete('/trips/expenses/$expenseId');
+      debugPrint(
+          '[TripRepository.deleteExpense] API call: expenseId=$expenseId');
+      await _apiClient.dio.delete(
+        '/trips/expenses/$expenseId',
+        data: personalPin != null ? {'personalPin': personalPin} : null,
+      );
       debugPrint('[TripRepository.deleteExpense] Success');
     } catch (e, stackTrace) {
       _logError('deleteExpense', e, stackTrace);
@@ -149,10 +165,13 @@ class TripRepository {
     }
   }
 
-  Future<Expense> updateExpense(int expenseId, Map<String, dynamic> expenseData) async {
+  Future<Expense> updateExpense(
+      int expenseId, Map<String, dynamic> expenseData) async {
     try {
-      debugPrint('[TripRepository.updateExpense] API call: expenseId=$expenseId, data=$expenseData');
-      final response = await _apiClient.dio.put('/trips/expenses/$expenseId', data: expenseData);
+      debugPrint(
+          '[TripRepository.updateExpense] API call: expenseId=$expenseId, data=$expenseData');
+      final response = await _apiClient.dio
+          .put('/trips/expenses/$expenseId', data: expenseData);
       debugPrint('[TripRepository.updateExpense] Success: ${response.data}');
       return Expense.fromJson(response.data);
     } catch (e, stackTrace) {
@@ -163,9 +182,13 @@ class TripRepository {
 
   Future<Expense> updateExpenseSettled(int expenseId, bool settled) async {
     try {
-      debugPrint('[TripRepository.updateExpenseSettled] API call: expenseId=$expenseId, settled=$settled');
-      final response = await _apiClient.dio.patch('/trips/expenses/$expenseId/settled', data: {'settled': settled});
-      debugPrint('[TripRepository.updateExpenseSettled] Success: ${response.data}');
+      debugPrint(
+          '[TripRepository.updateExpenseSettled] API call: expenseId=$expenseId, settled=$settled');
+      final response = await _apiClient.dio.patch(
+          '/trips/expenses/$expenseId/settled',
+          data: {'settled': settled});
+      debugPrint(
+          '[TripRepository.updateExpenseSettled] Success: ${response.data}');
       return Expense.fromJson(response.data);
     } catch (e, stackTrace) {
       _logError('updateExpenseSettled', e, stackTrace);
