@@ -1,0 +1,188 @@
+# whdgkr-api
+
+TripSplite 앱의 Spring Boot API 서버
+
+## Codex 인수인계 메모
+
+이 저장소는 Claude로 진행하던 TripSplite 백엔드 작업을 Codex가 이어받기 위한 기준 문서다.
+기존 작업 프로세스와 Changelog는 유지하며, 새 작업 전에는 이 문서와 현재 Git 상태를 먼저 확인한다.
+
+### 현재 개발 방향
+- 기존 Member 기반 회원가입/로그인 시스템에서 Room 기반 공유 정산 시스템으로 전환 중
+- Room 생성 시 Trip을 함께 생성하고, 이후 기존 Trip/Expense/Settlement API를 Room 컨텍스트에서 사용
+- 참가자/동행자는 Room과 Trip에 연결되며, 개인 PIN으로 지출 수정/삭제 권한을 확인
+- Friend는 Member 의존성을 제거하고 전역 친구 목록 성격으로 사용하는 방향
+- 기존 Auth/Member 관련 코드가 일부 남아 있으므로 새 기능은 Room 흐름을 우선 기준으로 판단
+
+### 현재 DB/마이그레이션 상태
+- 개발 편의상 `spring.jpa.hibernate.ddl-auto=update` 사용
+- `spring.flyway.enabled=false` 상태
+- Flyway 마이그레이션 파일은 남아 있지만 현재 실행 기준은 Hibernate update 모드
+- 운영/배포 전에는 DB 스키마 관리 방식을 다시 정리해야 한다.
+
+### 작업 전 주의사항
+- Room 전환 작업은 로컬 미커밋 변경분에 포함되어 있을 수 있다.
+- `git reset`, `git checkout --`, 강제 되돌리기 금지.
+- 변경 전 `git status`로 현재 변경분을 확인하고, 기존 미커밋 변경은 보존한다.
+- `application.yml`에는 개발용 DB/JWT/admin 설정이 있으므로 응답, 로그, 커밋 메시지에 민감정보를 노출하지 않는다.
+- 문서는 별도 README/CHANGELOG를 만들지 않고 이 `CLAUDE.md`에 누적한다.
+
+## 기술 스택
+- Spring Boot 3.2
+- Java 17
+- JPA / Hibernate
+- MySQL
+- Flyway (DB 마이그레이션)
+
+## 실행 방법
+```bash
+# Java 17 설정 필요
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+
+# 서버 실행
+./gradlew bootRun
+```
+
+## 책임 범위
+- 비즈니스 로직
+- 데이터 검증
+- 계산 / 정산 로직
+- DB 트랜잭션
+- 인증 / 보안
+
+## 프로젝트 구조
+```
+whdgkr-api/
+├── src/main/java/com/whdgkr/tripsplite/
+│   ├── controller/    # REST API 컨트롤러
+│   ├── service/       # 비즈니스 로직
+│   ├── repository/    # 데이터 접근
+│   ├── entity/        # JPA 엔티티
+│   └── dto/           # 데이터 전송 객체
+├── src/main/resources/
+│   ├── application.yml
+│   └── db/migration/  # Flyway 마이그레이션
+└── build.gradle
+```
+
+## 도메인 규칙
+
+### Soft Delete 패턴
+- 모든 엔티티는 `deleteYn` 필드 사용 ('Y'/'N')
+- 조회 시 `deleteYn='N'` 조건 적용
+
+### 동행자(Participant) 규칙
+- owner는 삭제 불가
+- 동행자 카운트는 deleteYn='N' 기준
+
+## API 엔드포인트
+
+### Room API
+| Method | Path | 설명 |
+|--------|------|------|
+| POST | /api/rooms | 방 생성 및 연결 Trip 생성 |
+| POST | /api/rooms/auth | 방 입장 인증 및 Room JWT 발급 |
+| GET | /api/rooms/{roomCode} | 방 정보 조회 |
+| PATCH | /api/rooms/{roomCode}/extend | 방 만료일 연장 |
+| POST | /api/rooms/{roomCode}/close | 방 조기 종료 |
+| GET | /api/admin/rooms | 마스터 코드 기반 전체 방 목록 조회 |
+
+### 인증 API
+| Method | Path | 설명 |
+|--------|------|------|
+| POST | /api/auth/signup | 회원가입 |
+| POST | /api/auth/login | 로그인 (JWT 발급) |
+| POST | /api/auth/refresh | 토큰 재발급 |
+| POST | /api/auth/logout | 로그아웃 |
+| GET | /api/members/me | 내 정보 조회 |
+
+### 여행 API
+| Method | Path | 설명 |
+|--------|------|------|
+| GET | /api/trips | 여행 목록 조회 |
+| POST | /api/trips | 여행 생성 |
+| GET | /api/trips/{id} | 여행 상세 조회 |
+| PATCH | /api/trips/{id} | 여행 일정 수정 |
+| DELETE | /api/trips/{id} | 여행 삭제 |
+| POST | /api/trips/{id}/participants | 동행자 추가 |
+| DELETE | /api/trips/{id}/participants/{pid} | 동행자 삭제 |
+| POST | /api/trips/{id}/expenses | 지출 추가 |
+| PUT | /api/trips/expenses/{id} | 지출 수정 |
+| DELETE | /api/trips/expenses/{id} | 지출 삭제 |
+| GET | /api/trips/{id}/settlement | 정산 결과 조회 |
+
+### 친구 API
+| Method | Path | 설명 |
+|--------|------|------|
+| GET | /api/friends | 내 친구 목록 조회 |
+| POST | /api/friends | 친구 추가 (회원 매칭) |
+| PUT | /api/friends/{id} | 친구 정보 수정 |
+| DELETE | /api/friends/{id} | 친구 삭제 |
+
+### 개발자 도구 API
+| Method | Path | 설명 |
+|--------|------|------|
+| POST | /api/dev/reset | 데이터 전체 초기화 |
+| GET | /api/dev/stats | 데이터 통계 조회 |
+
+## 작업 공통 규칙
+- 테스트는 최소 단위만 수행 (성공 1건 + 실패 1건)
+- 커밋 후 반드시 push까지 수행
+- 토큰 사용량을 불필요하게 늘리는 작업 금지
+- 리팩토링, 구조 변경, 확장 작업 금지
+- 불필요한 추가 파일/설명 생성 금지
+
+## Git 관리 정책
+- `build/` 디렉토리 Git ignore 처리
+- `.gradle/` 디렉토리 Git ignore 처리
+- 불필요한 빌드 결과물 커밋 금지
+- 커밋 시 반드시 push까지 완료
+
+## 문서 관리 정책
+- 모든 문서는 CLAUDE.md 하나로 관리
+- README.md, CHANGELOG.md 별도 생성 금지
+- 변경 이력은 아래 Changelog 섹션에 날짜별 누적
+
+---
+
+## Changelog
+
+### 2026-01-07
+- 지출 수정 API 경로/메서드 정합성 수정 (PUT /api/trips/expenses/{id})
+- 여행 일정 수정 API 추가 (PATCH /api/trips/{id})
+
+### 2026-01-08
+- 동행자 수 집계 기준 통일 (deleteYn='N')
+- 문서 정책 통합 (CLAUDE.md 단일화)
+- 여행 일정 수정 시 지출 날짜 검증 추가
+  - 지출 날짜가 새 기간 밖으로 밀려나는 변경 시 409 CONFLICT 반환
+
+### 2026-01-10
+- 개발자 도구 API 추가
+  - POST /api/dev/reset: 전체 데이터 초기화 (앱 최초 설치 상태 복원)
+  - GET /api/dev/stats: 데이터 통계 조회
+  - DELETE 방식 사용 (TRUNCATE/DROP 절대 금지)
+  - DevController, DevService 추가
+
+### 2026-01-13
+- JWT 기반 로그인/회원가입 기능 추가
+  - Access Token (15분) + Refresh Token (14일)
+  - Refresh Token Rotation 정책 적용
+  - BCrypt 비밀번호 해시 저장
+  - Spring Security JWT 필터 구성
+- 회원(Member) 엔티티 추가
+- 친구(Friend) 회원 매칭 기능 추가
+  - loginId/email로 회원 검색 후 자동 매칭
+- Flyway 마이그레이션 V6~V8 추가
+
+### 2026-01-14
+- 로그인/회원가입 403 오류 수정
+  - JwtAuthenticationFilter: auth/dev 엔드포인트 shouldNotFilter 처리
+  - SecurityConfig: AuthenticationEntryPoint, AccessDeniedHandler 추가
+  - GlobalExceptionHandler: ResponseStatusException 핸들러 추가
+- HTTP 상태코드 정리
+  - 인증 실패: 401 Unauthorized
+  - 입력값 검증 실패: 400 Bad Request
+  - 권한 없음: 403 Forbidden
+  - 서버 오류: 500 Internal Server Error
+- Security 디버깅 로그 추가
