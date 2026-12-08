@@ -4,12 +4,15 @@ import {
   Calculator,
   Plane,
   Copy,
+  Download,
   DoorOpen,
   Home,
+  LayoutDashboard,
   LogOut,
   Plus,
   ReceiptText,
   RefreshCcw,
+  Share2,
   Settings,
   ShieldCheck,
   Users,
@@ -21,7 +24,7 @@ import { createExpense, deleteExpense, getSettlement, getStatistics, getTripById
 import type { AdminRoom, Friend, Room, Settlement, Statistics, Trip } from './api/types';
 import { categoryIcon, categoryName, daysRemainingText, formatDate, formatWon, roomStatusLabel } from './utils/format';
 
-type View = 'home' | 'createRoom' | 'joinRoom' | 'room' | 'trip' | 'addExpense' | 'settlement' | 'statistics' | 'friends' | 'admin';
+type View = 'home' | 'createRoom' | 'joinRoom' | 'room' | 'trip' | 'addExpense' | 'dashboard' | 'settlement' | 'statistics' | 'friends' | 'admin';
 
 const expiryOptions = [1, 3, 7, 14, 30, 0];
 const categories = ['FOOD', 'ACCOMMODATION', 'TRANSPORTATION', 'ENTERTAINMENT', 'SHOPPING', 'OTHER'];
@@ -229,6 +232,24 @@ export function App() {
     });
   }
 
+  async function loadDashboard() {
+    if (!room?.tripId) {
+      setMessage('이 방에는 아직 대시보드로 볼 여행 정보가 없습니다.');
+      return;
+    }
+    await run(async () => {
+      const [nextTrip, nextSettlement, nextStatistics] = await Promise.all([
+        getTripById(room.tripId!),
+        getSettlement(room.tripId!),
+        getStatistics(room.tripId!),
+      ]);
+      setTrip(nextTrip);
+      setSettlement(nextSettlement);
+      setStatistics(nextStatistics);
+      setView('dashboard');
+    });
+  }
+
   async function loadStatistics() {
     if (!room?.tripId) {
       setMessage('이 방에는 아직 통계로 볼 여행 정보가 없습니다.');
@@ -266,7 +287,9 @@ export function App() {
 
   useEffect(() => {
     const savedRoomCode = localStorage.getItem('whdgkr:lastRoomCode');
-    if (savedRoomCode) setRoomCode(savedRoomCode);
+    const sharedRoomCode = new URLSearchParams(window.location.search).get('room');
+    if (sharedRoomCode) setRoomCode(sharedRoomCode.toUpperCase());
+    else if (savedRoomCode) setRoomCode(savedRoomCode);
   }, []);
 
   return (
@@ -282,6 +305,7 @@ export function App() {
           <button className={view === 'joinRoom' ? 'active' : ''} onClick={() => setView('joinRoom')}><DoorOpen size={18} /> 방 입장하기</button>
           <button className={view === 'room' ? 'active' : ''} onClick={() => setView('room')}><ShieldCheck size={18} /> 방 상세</button>
           <button className={view === 'trip' ? 'active' : ''} onClick={() => refreshTrip('trip')}><ReceiptText size={18} /> 지출 관리</button>
+          <button className={view === 'dashboard' ? 'active' : ''} onClick={loadDashboard}><LayoutDashboard size={18} /> 대시보드</button>
           <button className={view === 'settlement' ? 'active' : ''} onClick={loadSettlement}><Calculator size={18} /> 정산</button>
           <button className={view === 'statistics' ? 'active' : ''} onClick={loadStatistics}><BarChart3 size={18} /> 통계</button>
           <button className={view === 'friends' ? 'active' : ''} onClick={loadFriends}><Users size={18} /> 친구</button>
@@ -305,9 +329,10 @@ export function App() {
         {view === 'home' && <HomeView onCreate={() => setView('createRoom')} onJoin={() => setView('joinRoom')} />}
         {view === 'createRoom' && <CreateRoomView selectedExpiry={selectedExpiry} setSelectedExpiry={setSelectedExpiry} onSubmit={handleCreateRoom} />}
         {view === 'joinRoom' && <JoinRoomView roomCode={roomCode} setRoomCode={setRoomCode} onSubmit={handleJoinRoom} />}
-        {view === 'room' && <RoomDetailView room={room} goTrip={() => refreshTrip('trip')} goSettlement={loadSettlement} goStatistics={loadStatistics} />}
-        {view === 'trip' && <TripDetailView trip={trip} totalExpense={totalExpense} goAdd={() => setView('addExpense')} goSettlement={loadSettlement} goStatistics={loadStatistics} onDeleteExpense={handleDeleteExpense} />}
+        {view === 'room' && <RoomDetailView room={room} goTrip={() => refreshTrip('trip')} goDashboard={loadDashboard} goSettlement={loadSettlement} goStatistics={loadStatistics} />}
+        {view === 'trip' && <TripDetailView trip={trip} room={room} totalExpense={totalExpense} goAdd={() => setView('addExpense')} goDashboard={loadDashboard} goSettlement={loadSettlement} goStatistics={loadStatistics} onDeleteExpense={handleDeleteExpense} />}
         {view === 'addExpense' && <AddExpenseView trip={trip} onSubmit={handleAddExpense} onCancel={() => setView('trip')} />}
+        {view === 'dashboard' && <DashboardView room={room} trip={trip} settlement={settlement} statistics={statistics} />}
         {view === 'settlement' && <SettlementView settlement={settlement} />}
         {view === 'statistics' && <StatisticsView statistics={statistics} />}
         {view === 'friends' && <FriendsView friends={friends} reload={loadFriends} />}
@@ -352,15 +377,15 @@ function JoinRoomView({ roomCode, setRoomCode, onSubmit }: { roomCode: string; s
   </form><div className="info-panel"><strong>방 입장 방법</strong><p>방 코드와 입장 PIN을 입력하고, 내 지출 수정/삭제에 사용할 개인 PIN을 설정하세요.</p></div></section>;
 }
 
-function RoomDetailView({ room, goTrip, goSettlement, goStatistics }: { room: Room | null; goTrip: () => void; goSettlement: () => void; goStatistics: () => void }) {
+function RoomDetailView({ room, goTrip, goDashboard, goSettlement, goStatistics }: { room: Room | null; goTrip: () => void; goDashboard: () => void; goSettlement: () => void; goStatistics: () => void }) {
   if (!room) return <p className="empty">방 정보가 없습니다. 홈에서 방을 만들거나 입장하세요.</p>;
-  return <div className="stack"><section className="panel"><div className="title-row"><ShieldCheck /><h2>{room.title}</h2></div><div className="info-list"><Info label="방 코드" value={room.roomCode} copy /><Info label="상태" value={roomStatusLabel(room.status)} /><Info label="남은 기간" value={daysRemainingText(room.daysRemaining, room.isClosed, room.isExpired)} /><Info label="만료 예정" value={formatDate(room.expiresAt)} /></div></section><section className="panel"><h2>빠른 작업</h2><button className="list-action" onClick={goTrip}><ReceiptText /> 지출 관리</button><button className="list-action" onClick={goSettlement}><Calculator /> 정산하기</button><button className="list-action" onClick={goStatistics}><BarChart3 /> 통계 보기</button></section><button className="primary large" onClick={() => navigator.clipboard?.writeText(room.roomCode)}><Copy size={18} /> 방 코드 복사</button></div>;
+  return <div className="stack"><section className="panel"><div className="title-row"><ShieldCheck /><h2>{room.title}</h2></div><div className="info-list"><Info label="방 코드" value={room.roomCode} copy /><Info label="상태" value={roomStatusLabel(room.status)} /><Info label="남은 기간" value={daysRemainingText(room.daysRemaining, room.isClosed, room.isExpired)} /><Info label="만료 예정" value={formatDate(room.expiresAt)} /></div></section><section className="panel"><h2>빠른 작업</h2><button className="list-action" onClick={goDashboard}><LayoutDashboard /> 대시보드</button><button className="list-action" onClick={goTrip}><ReceiptText /> 지출 관리</button><button className="list-action" onClick={goSettlement}><Calculator /> 정산하기</button><button className="list-action" onClick={goStatistics}><BarChart3 /> 통계 보기</button></section><button className="primary large" onClick={() => navigator.clipboard?.writeText(room.roomCode)}><Copy size={18} /> 방 코드 복사</button></div>;
 }
 
-function TripDetailView({ trip, totalExpense, goAdd, goSettlement, goStatistics, onDeleteExpense }: { trip: Trip | null; totalExpense: number; goAdd: () => void; goSettlement: () => void; goStatistics: () => void; onDeleteExpense: (expenseId: number) => void }) {
+function TripDetailView({ trip, room, totalExpense, goAdd, goDashboard, goSettlement, goStatistics, onDeleteExpense }: { trip: Trip | null; room: Room | null; totalExpense: number; goAdd: () => void; goDashboard: () => void; goSettlement: () => void; goStatistics: () => void; onDeleteExpense: (expenseId: number) => void }) {
   if (!trip) return <p className="empty">Trip 정보를 찾을 수 없습니다.</p>;
   const active = (trip.participants ?? []).filter((p) => p.deleteYn !== 'Y');
-  return <div className="stack"><section className="trip-hero"><div><h2>{trip.name}</h2><p>{formatDate(trip.startDate)} - {formatDate(trip.endDate)}</p><p>대표: {trip.owner?.name ?? '-'}</p><p>동행자 {active.length}명: {active.map((p) => p.name).join(', ')}</p></div></section><div className="stats"><div><span>총 지출</span><strong>{formatWon(totalExpense)}</strong></div><div><span>동행자</span><strong>{active.length}명</strong></div><div><span>지출 내역</span><strong>{trip.expenses?.length ?? 0}건</strong></div></div><div className="toolbar left"><button className="primary" onClick={goAdd}><Plus size={18} /> 지출 추가</button><button className="secondary" onClick={goSettlement}><Calculator size={18} /> 정산 상세</button><button className="secondary" onClick={goStatistics}><BarChart3 size={18} /> 통계</button></div><section className="panel"><h2>지출 목록</h2><div className="table">{(trip.expenses ?? []).map((expense) => <div className="expense-row" key={expense.id}><div><strong>{categoryIcon(expense.category)} {expense.title}</strong><span>{categoryName(expense.category)} · {formatDate(expense.occurredAt)}</span></div><strong>{formatWon(expense.totalAmount)}</strong><button className="text-danger" onClick={() => onDeleteExpense(expense.id)}>삭제</button></div>)}{!trip.expenses?.length && <p className="empty">아직 등록된 지출이 없습니다.</p>}</div></section></div>;
+  return <div className="stack"><section className="trip-hero"><div><h2>{trip.name}</h2><p>{formatDate(trip.startDate)} - {formatDate(trip.endDate)}</p><p>대표: {trip.owner?.name ?? '-'}</p><p>동행자 {active.length}명: {active.map((p) => p.name).join(', ')}</p></div></section><div className="stats"><div><span>총 지출</span><strong>{formatWon(totalExpense)}</strong></div><div><span>동행자</span><strong>{active.length}명</strong></div><div><span>지출 내역</span><strong>{trip.expenses?.length ?? 0}건</strong></div></div><div className="toolbar left"><button className="primary" onClick={goAdd}><Plus size={18} /> 지출 추가</button><button className="secondary" onClick={goDashboard}><LayoutDashboard size={18} /> 대시보드</button><button className="secondary" onClick={() => exportTripCsv(room, trip, null, null)}><Download size={18} /> CSV</button><button className="secondary" onClick={goSettlement}><Calculator size={18} /> 정산 상세</button><button className="secondary" onClick={goStatistics}><BarChart3 size={18} /> 통계</button></div><section className="panel"><h2>지출 목록</h2><div className="table">{(trip.expenses ?? []).map((expense) => <div className="expense-row" key={expense.id}><div><strong>{categoryIcon(expense.category)} {expense.title}</strong><span>{categoryName(expense.category)} · {formatDate(expense.occurredAt)}</span></div><strong>{formatWon(expense.totalAmount)}</strong><button className="text-danger" onClick={() => onDeleteExpense(expense.id)}>삭제</button></div>)}{!trip.expenses?.length && <p className="empty">아직 등록된 지출이 없습니다.</p>}</div></section></div>;
 }
 
 function AddExpenseView({ trip, onSubmit, onCancel }: { trip: Trip | null; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
@@ -372,6 +397,69 @@ function AddExpenseView({ trip, onSubmit, onCancel }: { trip: Trip | null; onSub
 function SettlementView({ settlement }: { settlement: Settlement | null }) {
   if (!settlement) return <p className="empty">정산 정보를 불러오세요.</p>;
   return <div className="stack"><section className="trip-hero centered"><Calculator size={48} /><h2>정산 요약</h2><p>총 지출: {formatWon(settlement.totalExpense)}</p><p>{settlement.balances.length}명 참가</p></section><section className="panel"><h2>개인별 정산 현황</h2>{settlement.balances.map((b) => <div className="balance-row" key={b.participantId}><div className="avatar">{b.participantName[0]}</div><div><strong>{b.participantName}</strong><span>실제 지출: {formatWon(b.paidTotal)} · 부담 금액: {formatWon(b.shareTotal)}</span></div><strong className={b.netBalance > 0 ? 'positive' : b.netBalance < 0 ? 'negative' : ''}>{b.netBalance > 0 ? '+' : ''}{formatWon(b.netBalance)}</strong></div>)}</section><section className="panel"><h2>정산 방법</h2>{settlement.transfers.map((t) => <div className="transfer-row" key={`${t.fromParticipantId}-${t.toParticipantId}-${t.amount}`}><span>{t.fromParticipantName} → {t.toParticipantName}</span><strong>{formatWon(t.amount)}</strong></div>)}{!settlement.transfers.length && <p className="empty">모든 정산이 완료되었습니다.</p>}</section></div>;
+}
+
+function DashboardView({ room, trip, settlement, statistics }: { room: Room | null; trip: Trip | null; settlement: Settlement | null; statistics: Statistics | null }) {
+  if (!room || !trip) return <p className="empty">대시보드 정보를 불러오세요.</p>;
+  const active = (trip.participants ?? []).filter((p) => p.deleteYn !== 'Y');
+  const expenseCount = trip.expenses?.length ?? 0;
+  const averagePerPerson = active.length ? Math.round((settlement?.totalExpense ?? 0) / active.length) : 0;
+  const biggestExpense = [...(trip.expenses ?? [])].sort((a, b) => b.totalAmount - a.totalAmount)[0];
+  const topCategory = [...(statistics?.categoryStats ?? [])].sort((a, b) => b.amount - a.amount)[0];
+  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room.roomCode)}`;
+
+  return <div className="stack">
+    <section className="dashboard-hero">
+      <div>
+        <span className="eyebrow">웹 전용 대시보드</span>
+        <h2>{trip.name}</h2>
+        <p>{room.title} · {room.roomCode} · {formatDate(trip.startDate)} - {formatDate(trip.endDate)}</p>
+      </div>
+      <div className="toolbar">
+        <button className="secondary" onClick={() => navigator.clipboard?.writeText(shareUrl)}><Share2 size={18} /> 공유 링크</button>
+        <button className="primary" onClick={() => exportTripCsv(room, trip, settlement, statistics)}><Download size={18} /> CSV 내보내기</button>
+      </div>
+    </section>
+
+    <div className="dashboard-grid">
+      <MetricCard label="총 지출" value={formatWon(settlement?.totalExpense ?? 0)} />
+      <MetricCard label="1인 평균" value={formatWon(averagePerPerson)} />
+      <MetricCard label="동행자" value={`${active.length}명`} />
+      <MetricCard label="지출 내역" value={`${expenseCount}건`} />
+    </div>
+
+    <div className="dashboard-columns">
+      <section className="panel">
+        <div className="section-header"><h2>정산 우선순위</h2><span>{settlement?.transfers.length ?? 0}건</span></div>
+        <div className="table compact">
+          {(settlement?.transfers ?? []).slice(0, 5).map((transfer) => <div className="transfer-row" key={`${transfer.fromParticipantId}-${transfer.toParticipantId}-${transfer.amount}`}>
+            <span>{transfer.fromParticipantName} → {transfer.toParticipantName}</span>
+            <strong>{formatWon(transfer.amount)}</strong>
+          </div>)}
+          {!settlement?.transfers.length && <p className="empty">현재 필요한 송금이 없습니다.</p>}
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="section-header"><h2>지출 인사이트</h2><span>{topCategory?.categoryName ?? '분석 대기'}</span></div>
+        <div className="insight-list">
+          <Insight label="가장 큰 지출" value={biggestExpense ? `${biggestExpense.title} · ${formatWon(biggestExpense.totalAmount)}` : '아직 지출 없음'} />
+          <Insight label="최다 카테고리" value={topCategory ? `${categoryIcon(topCategory.category)} ${topCategory.categoryName} · ${formatWon(topCategory.amount)}` : '아직 통계 없음'} />
+          <Insight label="공유 링크" value={shareUrl} />
+        </div>
+      </section>
+    </div>
+
+    <section className="panel">
+      <div className="section-header"><h2>개인별 현황</h2><span>받을 돈과 낼 돈</span></div>
+      {(settlement?.balances ?? []).map((balance) => <div className="balance-row" key={balance.participantId}>
+        <div className="avatar">{balance.participantName[0]}</div>
+        <div><strong>{balance.participantName}</strong><span>쓴 돈 {formatWon(balance.paidTotal)} · 부담 {formatWon(balance.shareTotal)}</span></div>
+        <strong className={balance.netBalance > 0 ? 'positive' : balance.netBalance < 0 ? 'negative' : ''}>{balance.netBalance > 0 ? '+' : ''}{formatWon(balance.netBalance)}</strong>
+      </div>)}
+      {!settlement?.balances.length && <p className="empty">정산 데이터가 없습니다.</p>}
+    </section>
+  </div>;
 }
 
 function StatisticsView({ statistics }: { statistics: Statistics | null }) {
@@ -395,7 +483,69 @@ function Info({ label, value, copy }: { label: string; value: string; copy?: boo
   return <div className="info-row"><span>{label}</span><strong>{value}</strong>{copy && <button onClick={() => navigator.clipboard?.writeText(value)} aria-label="복사"><Copy size={16} /></button>}</div>;
 }
 
+function MetricCard({ label, value }: { label: string; value: string }) {
+  return <div className="metric-card"><span>{label}</span><strong>{value}</strong></div>;
+}
+
+function Insight({ label, value }: { label: string; value: string }) {
+  return <div className="insight-row"><span>{label}</span><strong>{value}</strong></div>;
+}
+
+function exportTripCsv(room: Room | null, trip: Trip, settlement: Settlement | null, statistics: Statistics | null) {
+  const rows = [
+    ['section', 'date', 'title', 'category', 'participant', 'counterparty', 'amount'],
+    ...((trip.expenses ?? []).map((expense) => [
+      'expense',
+      formatDate(expense.occurredAt),
+      expense.title,
+      categoryName(expense.category),
+      expense.payments?.map((payment) => payment.participantName).join(' / ') ?? '',
+      expense.shares?.map((share) => share.participantName).join(' / ') ?? '',
+      String(expense.totalAmount),
+    ])),
+    ...((settlement?.balances ?? []).map((balance) => [
+      'balance',
+      '',
+      'personal settlement',
+      '',
+      balance.participantName,
+      balance.netBalance > 0 ? 'receivable' : balance.netBalance < 0 ? 'payable' : 'clear',
+      String(balance.netBalance),
+    ])),
+    ...((settlement?.transfers ?? []).map((transfer) => [
+      'transfer',
+      '',
+      'settlement transfer',
+      '',
+      transfer.fromParticipantName,
+      transfer.toParticipantName,
+      String(transfer.amount),
+    ])),
+    ...((statistics?.categoryStats ?? []).map((stat) => [
+      'category',
+      '',
+      stat.categoryName,
+      stat.category,
+      '',
+      `${stat.percentage.toFixed(1)}%`,
+      String(stat.amount),
+    ])),
+  ];
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${room?.roomCode ?? trip.id}-${trip.name}-settlement.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value: string) {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
 function viewTitle(view: View) {
-  const titles: Record<View, string> = { home: '홈', createRoom: '새 방 만들기', joinRoom: '방 입장하기', room: '방 상세', trip: '여행 상세', addExpense: '지출 추가', settlement: '정산', statistics: '통계', friends: '친구', admin: '관리' };
+  const titles: Record<View, string> = { home: '홈', createRoom: '새 방 만들기', joinRoom: '방 입장하기', room: '방 상세', trip: '여행 상세', addExpense: '지출 추가', dashboard: '대시보드', settlement: '정산', statistics: '통계', friends: '친구', admin: '관리' };
   return titles[view];
 }
